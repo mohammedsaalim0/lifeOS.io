@@ -11,12 +11,42 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'lifeos.settings')
 
 application = get_wsgi_application()
 
-# If running on Vercel without an external DATABASE_URL, initialize /tmp SQLite on cold start.
-if os.environ.get('VERCEL') and not (os.environ.get('DATABASE_URL') or os.environ.get('POSTGRES_URL')):
-    tmp_db = Path('/tmp/lifeos.sqlite3')
-    if not tmp_db.exists():
-        from django.core.management import call_command
 
-        call_command('migrate', interactive=False, verbosity=0)
+def _ensure_vercel_migrations():
+    if not (os.environ.get('VERCEL') or os.environ.get('VERCEL_ENV')):
+        return
+
+    from django.core.management import call_command
+    from django.db import DatabaseError, connection
+
+    has_db_url = bool(os.environ.get('DATABASE_URL') or os.environ.get('POSTGRES_URL'))
+    if not has_db_url:
+        tmp_db = Path('/tmp/lifeos.sqlite3')
+        if not tmp_db.exists():
+            call_command('migrate', interactive=False, verbosity=0)
+        return
+
+    def _is_migrated() -> bool:
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT 1 FROM django_migrations WHERE app = 'work' LIMIT 1")
+                return cursor.fetchone() is not None
+        except DatabaseError:
+            return False
+
+    if _is_migrated():
+        return
+
+    with connection.cursor() as cursor:
+        cursor.execute('SELECT pg_advisory_lock(84729103)')
+    try:
+        if not _is_migrated():
+            call_command('migrate', interactive=False, verbosity=0)
+    finally:
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT pg_advisory_unlock(84729103)')
+
+
+_ensure_vercel_migrations()
 
 app = application

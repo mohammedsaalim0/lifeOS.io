@@ -256,12 +256,12 @@
     function renderStats(data) {
         const st = data.stats;
         const rangeLabel = data.period === 'all' ? 'All Tasks' : LifeOS.formatDateRangeLabel(data.period, data.start_date, data.end_date);
-        document.getElementById('workCompletionPct').textContent = `${st.percentage}%`;
+        LifeOS.animateNumber(document.getElementById('workCompletionPct'), st.percentage, '%', 1);
         document.getElementById('workCompletionCounts').textContent = `${st.completed} / ${st.total} tasks`;
         document.getElementById('workCompletionBar').style.width = `${st.percentage}%`;
-        document.getElementById('workPendingCount').textContent = st.pending;
-        document.getElementById('workCompletedCount').textContent = st.completed;
-        document.getElementById('workOverdueCount').textContent = st.overdue;
+        LifeOS.animateNumber(document.getElementById('workPendingCount'), st.pending, '', 0);
+        LifeOS.animateNumber(document.getElementById('workCompletedCount'), st.completed, '', 0);
+        LifeOS.animateNumber(document.getElementById('workOverdueCount'), st.overdue, '', 0);
         document.getElementById('workRangeLabel').textContent = rangeLabel;
         document.getElementById('workListRangeLabel').textContent = rangeLabel;
 

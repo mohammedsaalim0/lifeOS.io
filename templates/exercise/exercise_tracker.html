@@ -363,19 +363,19 @@
     function renderStats(data) {
         const st = data.stats;
         const rangeLabel = LifeOS.formatDateRangeLabel(data.period, data.start_date, data.end_date);
-        document.getElementById('exCompletionPct').textContent = `${st.percentage}%`;
+        LifeOS.animateNumber(document.getElementById('exCompletionPct'), st.percentage, '%', 1);
         document.getElementById('exCompletionCounts').textContent = `${st.completed} / ${st.total} workouts`;
         document.getElementById('exCompletionBar').style.width = `${st.percentage}%`;
 
-        document.getElementById('exDurationCompleted').textContent = `${st.duration_completed} min`;
+        LifeOS.animateNumber(document.getElementById('exDurationCompleted'), st.duration_completed, ' min', 0);
         document.getElementById('exDurationTotal').textContent = st.duration_total;
         const durPct = st.duration_total > 0 ? Math.min(100, Math.round((st.duration_completed / st.duration_total) * 100)) : 0;
         document.getElementById('exDurationBar').style.width = `${durPct}%`;
 
-        document.getElementById('exCaloriesBurned').textContent = `${st.calories_burned} kcal`;
+        LifeOS.animateNumber(document.getElementById('exCaloriesBurned'), st.calories_burned, ' kcal', 0);
         document.getElementById('exRangeLabel').textContent = rangeLabel;
         document.getElementById('exListRangeLabel').textContent = rangeLabel;
-        document.getElementById('exRoutineCount').textContent = data.routines.length;
+        LifeOS.animateNumber(document.getElementById('exRoutineCount'), data.routines.length, '', 0);
     }
 
     function renderSessions(sessions) {

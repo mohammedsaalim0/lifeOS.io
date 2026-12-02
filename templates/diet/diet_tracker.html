@@ -289,11 +289,11 @@
     function renderStats(data) {
         const st = data.stats;
         const rangeLabel = LifeOS.formatDateRangeLabel(data.period, data.start_date, data.end_date);
-        document.getElementById('dietCompletionPct').textContent = `${st.percentage}%`;
+        LifeOS.animateNumber(document.getElementById('dietCompletionPct'), st.percentage, '%', 1);
         document.getElementById('dietCompletionCounts').textContent = `${st.completed} / ${st.total} meals`;
         document.getElementById('dietCompletionBar').style.width = `${st.percentage}%`;
 
-        document.getElementById('dietCalConsumed').textContent = `${st.calories_completed} kcal`;
+        LifeOS.animateNumber(document.getElementById('dietCalConsumed'), st.calories_completed, ' kcal', 0);
         document.getElementById('dietCalGoalLabel').textContent = st.calorie_goal;
         const dayMult = data.period === 'weekly' ? 7 : (data.period === 'monthly' ? 30 : 1);
         const calPct = Math.min(100, Math.round((st.calories_completed / Math.max(1, st.calorie_goal * dayMult)) * 100));
@@ -303,7 +303,7 @@
         document.getElementById('dietCarbsText').textContent = `${st.carbs_completed} / ${st.carbs_goal * dayMult}g`;
         document.getElementById('dietFatText').textContent = `${st.fat_completed} / ${st.fat_goal * dayMult}g`;
 
-        document.getElementById('dietPlannedCalories').textContent = `${st.calories_total} kcal`;
+        LifeOS.animateNumber(document.getElementById('dietPlannedCalories'), st.calories_total, ' kcal', 0);
         document.getElementById('dietRangeText').textContent = rangeLabel;
         document.getElementById('dietListRangeLabel').textContent = rangeLabel;
     }

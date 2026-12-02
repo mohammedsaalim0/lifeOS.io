@@ -249,17 +249,17 @@
     function renderSelected(sel) {
         const st = sel.stats;
         document.getElementById('selectedDateHeading').textContent = sel.date_display;
-        document.getElementById('overallRateBadge').textContent = `${st.overall.percentage}% Overall`;
-        document.getElementById('recOverallPct').textContent = `${st.overall.percentage}%`;
+        LifeOS.animateNumber(document.getElementById('overallRateBadge'), st.overall.percentage, '% Overall', 1);
+        LifeOS.animateNumber(document.getElementById('recOverallPct'), st.overall.percentage, '%', 1);
         document.getElementById('recOverallCounts').textContent = `${st.overall.completed} / ${st.overall.total} completed`;
 
-        document.getElementById('recDietPct').textContent = `${st.diet.percentage}%`;
+        LifeOS.animateNumber(document.getElementById('recDietPct'), st.diet.percentage, '%', 1);
         document.getElementById('recDietDetail').textContent = `${st.diet.completed} / ${st.diet.total} meals • ${st.diet.calories_completed} kcal`;
 
-        document.getElementById('recExPct').textContent = `${st.exercise.percentage}%`;
+        LifeOS.animateNumber(document.getElementById('recExPct'), st.exercise.percentage, '%', 1);
         document.getElementById('recExDetail').textContent = `${st.exercise.completed} / ${st.exercise.total} workouts • ${st.exercise.duration_completed}m`;
 
-        document.getElementById('recWorkPct').textContent = `${st.work.percentage}%`;
+        LifeOS.animateNumber(document.getElementById('recWorkPct'), st.work.percentage, '%', 1);
         document.getElementById('recWorkDetail').textContent = `${st.work.completed} / ${st.work.total} tasks • ${st.work.overdue} overdue`;
 
         document.getElementById('dailyReflectionNote').value = sel.reflection_note || '';

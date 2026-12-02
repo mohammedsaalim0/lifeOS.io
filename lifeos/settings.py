@@ -100,6 +100,7 @@ if _db_url:
             'HOST': parsed.hostname or '',
             'PORT': str(parsed.port or 5432),
             'CONN_MAX_AGE': 60,
+            'CONN_HEALTH_CHECKS': True,
             'OPTIONS': {'sslmode': query_params.get('sslmode', 'require')},
         }
     }

@@ -13,6 +13,7 @@ from work.models import WorkTask
 from work.views import _serialize_task
 from .reports import build_daily_report_html
 from .services import (
+    build_day_breakdown,
     compute_chart_series,
     compute_section_stats,
     get_period_bounds,
@@ -114,7 +115,11 @@ def daily_records_api(request):
         return JsonResponse({'error': 'Invalid date parameter.'}, status=400)
 
     records = sync_all_user_daily_records(request.user)
-    selected_record, breakdown = sync_daily_record(request.user, ref_date)
+    selected_record = next((r for r in records if r.record_date == ref_date), None)
+    if selected_record is None:
+        selected_record, breakdown = sync_daily_record(request.user, ref_date)
+    else:
+        breakdown = build_day_breakdown(request.user, ref_date)
 
     history = [
         {

@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from core.models import DailyRecord
+from core.models import ChatMessage, DailyRecord
 from diet.models import MealEntry
 from exercise.models import ExerciseSession
 from work.models import WorkTask
@@ -56,6 +56,8 @@ class CoreDashboardAndAuthTests(TestCase):
 
         for url_name, expected_text in (
             ('core:dashboard', 'Overall Productivity Dashboard'),
+            ('core:daily_records', 'Per Day Record'),
+            ('core:chat', 'Chat with LifeOS'),
             ('diet:home', 'Diet Tracker'),
             ('exercise:home', 'Exercise Tracker'),
             ('work:home', 'Work Manager'),
@@ -68,6 +70,7 @@ class CoreDashboardAndAuthTests(TestCase):
         for api_name in (
             'core:dashboard_api',
             'core:daily_records_api',
+            'core:chat_history_api',
             'diet:summary_api',
             'diet:events_api',
             'exercise:summary_api',
@@ -115,4 +118,31 @@ class CoreDashboardAndAuthTests(TestCase):
         self.assertIn('Missed Yoga', body)
         self.assertIn('Statistic Bars', body)
         self.assertIn('<svg', body)
+
+    def test_chat_with_lifeos_and_voice_mode(self):
+        from django.utils import timezone
+        self.client.force_login(self.user)
+        today = timezone.localdate()
+        MealEntry.objects.create(user=self.user, title='Missed Dinner', meal_type='dinner', scheduled_date=today, is_completed=False)
+
+        with self.settings(OLLAMA_API_KEY=''):
+            resp = self.client.post(
+                reverse('core:chat_send_api'),
+                data=json.dumps({
+                    'message': 'What did I miss today?',
+                    'voice_mode': True,
+                }),
+                content_type='application/json',
+            )
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertTrue(data['user_message']['is_voice'])
+        self.assertTrue(data['assistant_message']['is_voice'])
+        self.assertIn('Missed Dinner', data['assistant_message']['content'])
+        self.assertEqual(ChatMessage.objects.filter(user=self.user).count(), 2)
+
+        clr = self.client.post(reverse('core:chat_clear_api'))
+        self.assertEqual(clr.status_code, 200)
+        self.assertEqual(ChatMessage.objects.filter(user=self.user).count(), 0)
+
 

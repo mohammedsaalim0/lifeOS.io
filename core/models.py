@@ -44,3 +44,33 @@ class DailyRecord(models.Model):
 
     def __str__(self) -> str:
         return f'{self.user.username} - {self.record_date} ({self.overall_percentage}%)'
+
+
+class ChatMessage(models.Model):
+    """Stores per-user conversation history with LifeOS AI assistant."""
+
+    ROLE_USER = 'user'
+    ROLE_ASSISTANT = 'assistant'
+    ROLE_CHOICES = [
+        (ROLE_USER, 'User'),
+        (ROLE_ASSISTANT, 'Assistant'),
+    ]
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='lifeos_chat_messages',
+    )
+    role = models.CharField(max_length=15, choices=ROLE_CHOICES)
+    content = models.TextField()
+    model_name = models.CharField(max_length=80, blank=True, default='')
+    source = models.CharField(max_length=30, blank=True, default='ollama')
+    is_voice = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at', 'id']
+
+    def __str__(self) -> str:
+        return f'{self.user.username} [{self.role}]: {self.content[:40]}'
+

@@ -144,6 +144,13 @@ window.LifeOS = (() => {
     }
 
     function setupMotionObservers() {
+        // Hoist Bootstrap modals to <body> so parent backdrop-filter/animation never traps them behind .modal-backdrop
+        document.querySelectorAll('.modal').forEach((modalEl) => {
+            if (modalEl.parentElement !== document.body) {
+                document.body.appendChild(modalEl);
+            }
+        });
+
         const listIds = [
             'agendaList',
             'dietMealList',

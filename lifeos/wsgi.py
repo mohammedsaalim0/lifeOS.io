@@ -29,7 +29,9 @@ def _ensure_vercel_migrations():
     def _is_migrated() -> bool:
         try:
             with connection.cursor() as cursor:
-                cursor.execute("SELECT 1 FROM django_migrations WHERE app = 'work' LIMIT 1")
+                cursor.execute(
+                    "SELECT 1 FROM django_migrations WHERE app = 'core' AND name = '0002_chatmessage' LIMIT 1"
+                )
                 return cursor.fetchone() is not None
         except DatabaseError:
             return False

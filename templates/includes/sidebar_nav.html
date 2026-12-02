@@ -17,6 +17,10 @@
         <i class="bi bi-calendar2-check-fill"></i>
         <span>Per Day Record</span>
     </a>
+    <a href="{% url 'core:chat' %}" class="lifeos-nav-link {% if app_name == 'core' and url_name == 'chat' %}active{% endif %}">
+        <i class="bi bi-chat-dots-fill"></i>
+        <span>Chat with LifeOS</span>
+    </a>
 
     <div class="lifeos-nav-section-label">Trackers</div>
     <a href="{% url 'diet:home' %}" class="lifeos-nav-link {% if app_name == 'diet' %}active{% endif %}">

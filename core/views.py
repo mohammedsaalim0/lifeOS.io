@@ -11,6 +11,8 @@ from exercise.models import ExerciseSession
 from exercise.views import _serialize_session
 from work.models import WorkTask
 from work.views import _serialize_task
+from .assistant import ask_lifeos_assistant, fetch_available_ollama_models
+from .models import ChatMessage
 from .reports import build_daily_report_html
 from .services import (
     build_day_breakdown,
@@ -176,3 +178,94 @@ def download_daily_report(request):
     response = HttpResponse(html_report, content_type='text/html; charset=utf-8')
     response['Content-Disposition'] = f'attachment; filename="lifeos-daily-report-{target_date.isoformat()}.html"'
     return response
+
+
+def _serialize_chat_message(msg: ChatMessage) -> dict:
+    return {
+        'id': msg.id,
+        'role': msg.role,
+        'content': msg.content,
+        'model_name': msg.model_name,
+        'source': msg.source,
+        'is_voice': msg.is_voice,
+        'created_at': timezone.localtime(msg.created_at).strftime('%H:%M'),
+    }
+
+
+@login_required
+def chat_view(request):
+    models = fetch_available_ollama_models()
+    return render(request, 'core/chat.html', {
+        'models': models,
+        'default_model': models[0] if models else 'glm-5.3-flash',
+    })
+
+
+@login_required
+@never_cache
+@require_GET
+def chat_history_api(request):
+    msgs = ChatMessage.objects.filter(user=request.user).order_by('created_at', 'id')[:100]
+    return JsonResponse({
+        'messages': [_serialize_chat_message(m) for m in msgs],
+    })
+
+
+@login_required
+@require_POST
+def chat_send_api(request):
+    data, err = parse_json_body(request)
+    if err:
+        return err
+    prompt = str(data.get('message', '')).strip()
+    if not prompt:
+        return JsonResponse({'error': 'Message cannot be empty.'}, status=400)
+
+    model = str(data.get('model', '')).strip() or None
+    voice_mode = bool(data.get('voice_mode', False))
+
+    recent = list(
+        ChatMessage.objects.filter(user=request.user)
+        .order_by('-created_at', '-id')[:8]
+    )
+    recent.reverse()
+    history = [{'role': m.role, 'content': m.content} for m in recent]
+
+    user_msg = ChatMessage.objects.create(
+        user=request.user,
+        role=ChatMessage.ROLE_USER,
+        content=prompt,
+        is_voice=voice_mode,
+        source='user',
+    )
+
+    result = ask_lifeos_assistant(
+        user=request.user,
+        user_prompt=prompt,
+        history_messages=history,
+        model=model,
+        voice_mode=voice_mode,
+    )
+
+    assistant_msg = ChatMessage.objects.create(
+        user=request.user,
+        role=ChatMessage.ROLE_ASSISTANT,
+        content=result['reply'],
+        model_name=result['model'],
+        source=result['source'],
+        is_voice=voice_mode,
+    )
+
+    return JsonResponse({
+        'user_message': _serialize_chat_message(user_msg),
+        'assistant_message': _serialize_chat_message(assistant_msg),
+        'warning': result.get('warning', ''),
+    })
+
+
+@login_required
+@require_POST
+def chat_clear_api(request):
+    ChatMessage.objects.filter(user=request.user).delete()
+    return JsonResponse({'cleared': True})
+

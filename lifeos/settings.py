@@ -155,3 +155,7 @@ MAILERS = {
         'BACKEND': 'django.core.mail.backends.console.EmailBackend',
     },
 }
+
+OLLAMA_API_KEY = os.environ.get('OLLAMA_API_KEY', '')
+OLLAMA_BASE_URL = os.environ.get('OLLAMA_BASE_URL', 'https://ollama.com').rstrip('/')
+OLLAMA_MODEL = os.environ.get('OLLAMA_MODEL', 'glm-5.3-flash')

@@ -1,0 +1,512 @@
+{% extends 'base.html' %}
+{% block title %}Chat with LifeOS{% endblock %}
+{% block page_heading %}Chat with LifeOS{% endblock %}
+{% block page_subheading %}Ask your AI productivity coach by text or start a live voice web call.{% endblock %}
+
+{% block topbar_actions %}
+<div class="d-flex align-items-center gap-2 flex-wrap">
+    <select id="chatModelSelect" class="form-select form-select-sm" style="width: 175px;">
+        {% for m in models %}
+        <option value="{{ m }}" {% if m == default_model %}selected{% endif %}>{{ m }}</option>
+        {% endfor %}
+    </select>
+    <button type="button" id="clearChatBtn" class="btn btn-sm btn-outline-secondary">
+        <i class="bi bi-trash3 me-1"></i> Clear
+    </button>
+    <button type="button" id="topbarCallToggleBtn" class="btn btn-sm btn-success">
+        <i class="bi bi-telephone-fill me-1"></i> Start Web Call
+    </button>
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="ollamaStatusBanner" class="alert alert-info border-0 shadow-sm rounded-3 d-none mb-3 small">
+    <i class="bi bi-info-circle-fill me-2"></i>
+    <span id="ollamaStatusText"></span>
+</div>
+
+<div class="row g-4">
+    <!-- Text Chat Panel -->
+    <div class="col-lg-8">
+        <div class="lifeos-card p-3 p-md-4 h-100 d-flex flex-column">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <div>
+                    <h2 class="h6 fw-bold mb-0">LifeOS Assistant</h2>
+                    <small class="text-muted">Connected to your live Diet, Exercise, Work & Per Day Record data.</small>
+                </div>
+                <span class="badge bg-primary-subtle text-primary">AI Coach</span>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                <button type="button" class="btn btn-sm btn-light border quick-prompt-btn" data-prompt="What did I miss today and what should I focus on first?">What did I miss today?</button>
+                <button type="button" class="btn btn-sm btn-light border quick-prompt-btn" data-prompt="Summarize my overall completion, diet, exercise, and work progress today.">Today's summary</button>
+                <button type="button" class="btn btn-sm btn-light border quick-prompt-btn" data-prompt="How many calories and protein do I have left for today's nutrition goal?">Calories & protein left?</button>
+                <button type="button" class="btn btn-sm btn-light border quick-prompt-btn" data-prompt="Do I have any overdue work tasks or upcoming deadlines?">Check overdue tasks</button>
+            </div>
+
+            <div id="chatMessagesBox" class="chat-messages-box mb-3"></div>
+
+            <form id="chatForm" class="d-flex gap-2 mt-auto">
+                <button type="button" id="singleVoiceBtn" class="btn btn-light border" title="Speak a message">
+                    <i class="bi bi-mic-fill text-primary"></i>
+                </button>
+                <input type="text" id="chatInput" class="form-control" placeholder="Ask about your tasks, meals, workouts, or productivity..." autocomplete="off">
+                <button type="submit" id="sendChatBtn" class="btn btn-primary px-4">
+                    <i class="bi bi-send-fill"></i>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Live Web Call Panel -->
+    <div class="col-lg-4">
+        <div class="lifeos-card p-4 h-100 d-flex flex-column justify-content-between" id="webCallCard">
+            <div>
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <div>
+                        <h2 class="h6 fw-bold mb-0">AI Web Call</h2>
+                        <small class="text-muted">Hands-free voice conversation</small>
+                    </div>
+                    <span class="badge bg-secondary-subtle text-secondary" id="callTimerBadge">00:00</span>
+                </div>
+
+                <div class="voice-call-orb-wrap my-4" id="voiceOrbWrap">
+                    <div class="voice-call-ring"></div>
+                    <div class="voice-call-ring"></div>
+                    <div class="voice-call-orb" id="voiceOrb">
+                        <i class="bi bi-headset" id="voiceOrbIcon"></i>
+                    </div>
+                </div>
+
+                <div class="text-center mb-3">
+                    <div class="fw-bold" id="callStateTitle">Ready to Call</div>
+                    <small class="text-muted" id="callStateSubtitle">Click Start Web Call to speak with LifeOS AI and hear live voice replies.</small>
+                </div>
+
+                <div class="p-3 rounded-3 border bg-light bg-opacity-75 mb-3" style="min-height: 76px;">
+                    <div class="small text-muted fw-semibold mb-1">Live Voice Transcript</div>
+                    <div class="small" id="liveTranscriptText">Waiting for voice input...</div>
+                </div>
+            </div>
+
+            <div>
+                <div class="row g-2 mb-3">
+                    <div class="col-7">
+                        <label class="form-label small fw-semibold mb-1">AI Voice</label>
+                        <select id="ttsVoiceSelect" class="form-select form-select-sm"></select>
+                    </div>
+                    <div class="col-5">
+                        <label class="form-label small fw-semibold mb-1">Speed</label>
+                        <select id="ttsRateSelect" class="form-select form-select-sm">
+                            <option value="0.9">0.9x</option>
+                            <option value="1.0" selected>1.0x</option>
+                            <option value="1.15">1.15x</option>
+                            <option value="1.3">1.3x</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="d-flex gap-2">
+                    <button type="button" id="startCallBtn" class="btn btn-success flex-grow-1">
+                        <i class="bi bi-telephone-fill me-1"></i> Start Web Call
+                    </button>
+                    <button type="button" id="muteCallBtn" class="btn btn-outline-secondary d-none" title="Mute / Unmute mic">
+                        <i class="bi bi-mic-fill"></i>
+                    </button>
+                    <button type="button" id="stopSpeechBtn" class="btn btn-outline-warning d-none" title="Interrupt AI speech">
+                        <i class="bi bi-volume-mute-fill"></i>
+                    </button>
+                    <button type="button" id="endCallBtn" class="btn btn-danger flex-grow-1 d-none">
+                        <i class="bi bi-telephone-x-fill me-1"></i> End Call
+                    </button>
+                </div>
+                <div class="small text-muted mt-2 text-center" id="speechSupportNote"></div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(() => {
+    const chatBox = document.getElementById('chatMessagesBox');
+    const chatForm = document.getElementById('chatForm');
+    const chatInput = document.getElementById('chatInput');
+    const sendBtn = document.getElementById('sendChatBtn');
+    const modelSelect = document.getElementById('chatModelSelect');
+    const statusBanner = document.getElementById('ollamaStatusBanner');
+    const statusText = document.getElementById('ollamaStatusText');
+
+    // Web Call & Speech elements
+    const startCallBtn = document.getElementById('startCallBtn');
+    const endCallBtn = document.getElementById('endCallBtn');
+    const muteCallBtn = document.getElementById('muteCallBtn');
+    const stopSpeechBtn = document.getElementById('stopSpeechBtn');
+    const topbarCallBtn = document.getElementById('topbarCallToggleBtn');
+    const singleVoiceBtn = document.getElementById('singleVoiceBtn');
+    const orbWrap = document.getElementById('voiceOrbWrap');
+    const orbIcon = document.getElementById('voiceOrbIcon');
+    const callTitle = document.getElementById('callStateTitle');
+    const callSub = document.getElementById('callStateSubtitle');
+    const callTimerBadge = document.getElementById('callTimerBadge');
+    const liveTranscript = document.getElementById('liveTranscriptText');
+    const ttsVoiceSelect = document.getElementById('ttsVoiceSelect');
+    const ttsRateSelect = document.getElementById('ttsRateSelect');
+    const supportNote = document.getElementById('speechSupportNote');
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const hasTTS = 'speechSynthesis' in window;
+
+    let callActive = false;
+    let callMuted = false;
+    let callSeconds = 0;
+    let callTimerId = null;
+    let recognition = null;
+    let singleRecognition = null;
+    let isAiSpeaking = false;
+    let isThinking = false;
+
+    if (!SpeechRecognition) {
+        supportNote.textContent = 'Voice recognition works best in Chrome or Edge. Text chat works in all browsers.';
+    }
+
+    function loadVoices() {
+        if (!hasTTS) return;
+        const voices = window.speechSynthesis.getVoices();
+        if (!voices.length) return;
+        const prev = ttsVoiceSelect.value;
+        ttsVoiceSelect.innerHTML = voices
+            .filter(v => v.lang.startsWith('en') || voices.length < 15)
+            .slice(0, 20)
+            .map((v) => `<option value="${LifeOS.escapeHtml(v.name)}">${LifeOS.escapeHtml(v.name)} (${LifeOS.escapeHtml(v.lang)})</option>`)
+            .join('');
+        if (prev) ttsVoiceSelect.value = prev;
+    }
+
+    if (hasTTS) {
+        loadVoices();
+        window.speechSynthesis.onvoiceschanged = loadVoices;
+    } else {
+        ttsVoiceSelect.innerHTML = '<option>Unavailable</option>';
+    }
+
+    function setCallState(state, title, subtitle) {
+        orbWrap.classList.remove('voice-state-listening', 'voice-state-speaking', 'voice-state-thinking');
+        if (state === 'listening') {
+            orbWrap.classList.add('voice-state-listening');
+            orbIcon.className = 'bi bi-mic-fill';
+        } else if (state === 'speaking') {
+            orbWrap.classList.add('voice-state-speaking');
+            orbIcon.className = 'bi bi-soundwave';
+        } else if (state === 'thinking') {
+            orbWrap.classList.add('voice-state-thinking');
+            orbIcon.className = 'bi bi-stars';
+        } else {
+            orbIcon.className = 'bi bi-headset';
+        }
+        callTitle.textContent = title;
+        callSub.textContent = subtitle;
+    }
+
+    function appendMessage(msg) {
+        const emptyEl = chatBox.querySelector('.chat-empty-state');
+        if (emptyEl) emptyEl.remove();
+
+        const isUser = msg.role === 'user';
+        const div = document.createElement('div');
+        div.className = `chat-bubble ${isUser ? 'chat-bubble-user' : 'chat-bubble-assistant'}`;
+        const metaBadges = [
+            msg.is_voice ? '<i class="bi bi-mic-fill me-1"></i>Voice' : '',
+            !isUser && msg.model_name ? LifeOS.escapeHtml(msg.model_name) : '',
+            LifeOS.escapeHtml(msg.created_at || ''),
+        ].filter(Boolean).join(' • ');
+
+        div.innerHTML = `
+            <div>${LifeOS.escapeHtml(msg.content)}</div>
+            <div class="mt-1 ${isUser ? 'text-white-50' : 'text-muted'}" style="font-size: 0.72rem;">${metaBadges}</div>
+        `;
+        chatBox.appendChild(div);
+        chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    function renderEmptyChat() {
+        chatBox.innerHTML = `
+            <div class="chat-empty-state text-center text-muted my-auto py-5 px-3">
+                <div class="metric-icon metric-icon-primary mx-auto mb-3"><i class="bi bi-chat-dots-fill"></i></div>
+                <div class="fw-semibold mb-1">Start chatting with LifeOS</div>
+                <div class="small">Ask questions about your meals, workouts, tasks, or start a live Web Call on the right.</div>
+            </div>
+        `;
+    }
+
+    async function loadHistory() {
+        try {
+            const data = await LifeOS.apiFetch("{% url 'core:chat_history_api' %}");
+            chatBox.innerHTML = '';
+            if (!data.messages || !data.messages.length) {
+                renderEmptyChat();
+                return;
+            }
+            data.messages.forEach(appendMessage);
+        } catch (err) {
+            LifeOS.showToast(err.message, 'danger');
+        }
+    }
+
+    function speakText(text, onDone) {
+        if (!hasTTS) {
+            if (onDone) onDone();
+            return;
+        }
+        window.speechSynthesis.cancel();
+        const cleanText = text.replace(/[*_`#]/g, '');
+        const utter = new SpeechSynthesisUtterance(cleanText);
+        const voices = window.speechSynthesis.getVoices();
+        const chosen = voices.find(v => v.name === ttsVoiceSelect.value);
+        if (chosen) utter.voice = chosen;
+        utter.rate = parseFloat(ttsRateSelect.value || '1.0');
+
+        isAiSpeaking = true;
+        stopSpeechBtn.classList.remove('d-none');
+        setCallState('speaking', 'LifeOS AI Speaking', 'Replying to your voice query...');
+
+        utter.onend = () => {
+            isAiSpeaking = false;
+            stopSpeechBtn.classList.add('d-none');
+            if (onDone) onDone();
+        };
+        utter.onerror = () => {
+            isAiSpeaking = false;
+            stopSpeechBtn.classList.add('d-none');
+            if (onDone) onDone();
+        };
+        window.speechSynthesis.speak(utter);
+    }
+
+    async function sendPrompt(promptText, voiceMode = false) {
+        const text = promptText.trim();
+        if (!text) return null;
+
+        sendBtn.disabled = true;
+        isThinking = true;
+        if (callActive) {
+            setCallState('thinking', 'Thinking...', 'Checking your LifeOS data & generating reply...');
+        }
+
+        try {
+            const res = await LifeOS.apiFetch("{% url 'core:chat_send_api' %}", {
+                method: 'POST',
+                body: {
+                    message: text,
+                    model: modelSelect.value,
+                    voice_mode: voiceMode,
+                },
+            });
+            appendMessage(res.user_message);
+            appendMessage(res.assistant_message);
+
+            if (res.warning) {
+                statusBanner.classList.remove('d-none');
+                statusText.textContent = res.warning;
+            } else {
+                statusBanner.classList.add('d-none');
+            }
+            return res.assistant_message.content;
+        } catch (err) {
+            LifeOS.showToast(err.message, 'danger');
+            return null;
+        } finally {
+            sendBtn.disabled = false;
+            isThinking = false;
+        }
+    }
+
+    function startListeningLoop() {
+        if (!callActive || callMuted || isAiSpeaking || isThinking) return;
+        if (!SpeechRecognition) {
+            LifeOS.showToast('SpeechRecognition is not supported in this browser. Use Chrome or Edge for live Web Calling.', 'danger');
+            endWebCall();
+            return;
+        }
+        try {
+            if (recognition) recognition.abort();
+        } catch (_) {}
+
+        recognition = new SpeechRecognition();
+        recognition.lang = 'en-US';
+        recognition.interimResults = true;
+        recognition.continuous = false;
+
+        let finalTranscript = '';
+
+        recognition.onstart = () => {
+            if (callActive && !isAiSpeaking && !isThinking) {
+                setCallState('listening', 'Listening...', 'Speak your question naturally');
+            }
+        };
+
+        recognition.onresult = (event) => {
+            let interim = '';
+            for (let i = event.resultIndex; i < event.results.length; i++) {
+                const tr = event.results[i][0].transcript;
+                if (event.results[i].isFinal) finalTranscript += tr + ' ';
+                else interim += tr;
+            }
+            liveTranscript.textContent = (finalTranscript + interim).trim() || 'Listening...';
+        };
+
+        recognition.onerror = (event) => {
+            if (!callActive) return;
+            if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+                LifeOS.showToast('Microphone permission denied. Please allow mic access for Web Call.', 'danger');
+                endWebCall();
+            }
+        };
+
+        recognition.onend = async () => {
+            if (!callActive) return;
+            const spoken = finalTranscript.trim();
+            if (spoken) {
+                liveTranscript.textContent = spoken;
+                const reply = await sendPrompt(spoken, true);
+                if (reply && callActive) {
+                    speakText(reply, () => {
+                        if (callActive && !callMuted) startListeningLoop();
+                    });
+                    return;
+                }
+            }
+            if (callActive && !callMuted && !isAiSpeaking && !isThinking) {
+                setTimeout(startListeningLoop, 300);
+            }
+        };
+
+        try {
+            recognition.start();
+        } catch (_) {}
+    }
+
+    function updateTimer() {
+        callSeconds += 1;
+        const m = String(Math.floor(callSeconds / 60)).padStart(2, '0');
+        const s = String(callSeconds % 60).padStart(2, '0');
+        callTimerBadge.textContent = `${m}:${s}`;
+    }
+
+    function startWebCall() {
+        if (!SpeechRecognition) {
+            LifeOS.showToast('Live speech recognition requires Chrome or Edge. You can still type in chat!', 'danger');
+            return;
+        }
+        callActive = true;
+        callMuted = false;
+        callSeconds = 0;
+        callTimerBadge.textContent = '00:00';
+        callTimerBadge.className = 'badge bg-success text-white';
+        clearInterval(callTimerId);
+        callTimerId = setInterval(updateTimer, 1000);
+
+        startCallBtn.classList.add('d-none');
+        endCallBtn.classList.remove('d-none');
+        muteCallBtn.classList.remove('d-none');
+        topbarCallBtn.className = 'btn btn-sm btn-danger';
+        topbarCallBtn.innerHTML = '<i class="bi bi-telephone-x-fill me-1"></i> End Web Call';
+        liveTranscript.textContent = 'Listening for your voice...';
+
+        startListeningLoop();
+    }
+
+    function endWebCall() {
+        callActive = false;
+        callMuted = false;
+        clearInterval(callTimerId);
+        callTimerId = null;
+        if (hasTTS) window.speechSynthesis.cancel();
+        isAiSpeaking = false;
+        try {
+            if (recognition) recognition.abort();
+        } catch (_) {}
+
+        callTimerBadge.className = 'badge bg-secondary-subtle text-secondary';
+        startCallBtn.classList.remove('d-none');
+        endCallBtn.classList.add('d-none');
+        muteCallBtn.classList.add('d-none');
+        stopSpeechBtn.classList.add('d-none');
+        muteCallBtn.innerHTML = '<i class="bi bi-mic-fill"></i>';
+        topbarCallBtn.className = 'btn btn-sm btn-success';
+        topbarCallBtn.innerHTML = '<i class="bi bi-telephone-fill me-1"></i> Start Web Call';
+        setCallState('idle', 'Call Ended', 'Click Start Web Call anytime to start a new voice session.');
+    }
+
+    startCallBtn.addEventListener('click', startWebCall);
+    endCallBtn.addEventListener('click', endWebCall);
+    topbarCallBtn.addEventListener('click', () => (callActive ? endWebCall() : startWebCall()));
+
+    muteCallBtn.addEventListener('click', () => {
+        if (!callActive) return;
+        callMuted = !callMuted;
+        if (callMuted) {
+            try { if (recognition) recognition.abort(); } catch (_) {}
+            muteCallBtn.innerHTML = '<i class="bi bi-mic-mute-fill text-danger"></i>';
+            setCallState('idle', 'Microphone Muted', 'Click mic button to resume listening.');
+        } else {
+            muteCallBtn.innerHTML = '<i class="bi bi-mic-fill"></i>';
+            startListeningLoop();
+        }
+    });
+
+    stopSpeechBtn.addEventListener('click', () => {
+        if (hasTTS) window.speechSynthesis.cancel();
+        isAiSpeaking = false;
+        stopSpeechBtn.classList.add('d-none');
+        if (callActive && !callMuted) startListeningLoop();
+    });
+
+    singleVoiceBtn.addEventListener('click', () => {
+        if (!SpeechRecognition) {
+            LifeOS.showToast('Speech recognition requires Chrome or Edge.', 'danger');
+            return;
+        }
+        try { if (singleRecognition) singleRecognition.abort(); } catch (_) {}
+        singleRecognition = new SpeechRecognition();
+        singleRecognition.lang = 'en-US';
+        singleVoiceBtn.classList.add('btn-primary', 'text-white');
+        singleRecognition.onresult = (e) => {
+            chatInput.value = e.results[0][0].transcript;
+        };
+        singleRecognition.onend = () => {
+            singleVoiceBtn.classList.remove('btn-primary', 'text-white');
+            if (chatInput.value.trim()) {
+                chatForm.requestSubmit();
+            }
+        };
+        singleRecognition.start();
+    });
+
+    chatForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const text = chatInput.value.trim();
+        if (!text) return;
+        chatInput.value = '';
+        await sendPrompt(text, false);
+    });
+
+    document.querySelectorAll('.quick-prompt-btn').forEach((btn) => {
+        btn.addEventListener('click', () => sendPrompt(btn.dataset.prompt, false));
+    });
+
+    document.getElementById('clearChatBtn').addEventListener('click', async () => {
+        try {
+            await LifeOS.apiFetch("{% url 'core:chat_clear_api' %}", { method: 'POST', body: {} });
+            renderEmptyChat();
+            LifeOS.showToast('Chat history cleared.');
+        } catch (err) {
+            LifeOS.showToast(err.message, 'danger');
+        }
+    });
+
+    loadHistory();
+})();
+</script>
+{% endblock %}

@@ -173,7 +173,128 @@ window.LifeOS = (() => {
         });
     }
 
-    document.addEventListener('DOMContentLoaded', setupMotionObservers);
+    function initFullScreenBackground() {
+        const canvas = document.getElementById('lifeosBgCanvas');
+        if (!canvas) return;
+        if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            return;
+        }
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        const palette = [
+            'rgba(79, 70, 229, 0.34)',   // Indigo (Overall/Primary)
+            'rgba(16, 185, 129, 0.30)',  // Emerald (Diet)
+            'rgba(59, 130, 246, 0.30)',  // Blue (Exercise)
+            'rgba(245, 158, 11, 0.22)',  // Amber (Work)
+        ];
+
+        let width = 0;
+        let height = 0;
+        let particles = [];
+        let rafId = null;
+        const mouse = { x: -9999, y: -9999, active: false };
+
+        function resize() {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = Math.floor(width * dpr);
+            canvas.height = Math.floor(height * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            const targetCount = Math.max(22, Math.min(52, Math.floor((width * height) / 28000)));
+            if (particles.length !== targetCount) {
+                particles = Array.from({ length: targetCount }, (_, i) => ({
+                    x: Math.random() * width,
+                    y: Math.random() * height,
+                    vx: (Math.random() - 0.5) * 0.42,
+                    vy: (Math.random() - 0.5) * 0.42,
+                    r: 1.8 + Math.random() * 2.6,
+                    color: palette[i % palette.length],
+                    phase: Math.random() * Math.PI * 2,
+                }));
+            }
+        }
+
+        function drawFrame(time) {
+            ctx.clearRect(0, 0, width, height);
+            const maxDist = 145;
+
+            for (let i = 0; i < particles.length; i++) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+
+                if (p.x < -20) p.x = width + 20;
+                else if (p.x > width + 20) p.x = -20;
+                if (p.y < -20) p.y = height + 20;
+                else if (p.y > height + 20) p.y = -20;
+
+                if (mouse.active) {
+                    const dx = p.x - mouse.x;
+                    const dy = p.y - mouse.y;
+                    const distSq = dx * dx + dy * dy;
+                    if (distSq > 1 && distSq < 19600) {
+                        const dist = Math.sqrt(distSq);
+                        const force = (140 - dist) / 140;
+                        p.x += (dx / dist) * force * 0.9;
+                        p.y += (dy / dist) * force * 0.9;
+                    }
+                }
+
+                const pulseR = p.r + Math.sin(time * 0.002 + p.phase) * 0.55;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, Math.max(1, pulseR), 0, Math.PI * 2);
+                ctx.fillStyle = p.color;
+                ctx.fill();
+
+                for (let j = i + 1; j < particles.length; j++) {
+                    const q = particles[j];
+                    const dx = p.x - q.x;
+                    const dy = p.y - q.y;
+                    const dist = Math.hypot(dx, dy);
+                    if (dist < maxDist) {
+                        const alpha = (1 - dist / maxDist) * 0.14;
+                        ctx.beginPath();
+                        ctx.moveTo(p.x, p.y);
+                        ctx.lineTo(q.x, q.y);
+                        ctx.strokeStyle = `rgba(99, 102, 241, ${alpha.toFixed(3)})`;
+                        ctx.lineWidth = 1;
+                        ctx.stroke();
+                    }
+                }
+            }
+
+            rafId = requestAnimationFrame(drawFrame);
+        }
+
+        window.addEventListener('resize', resize);
+        window.addEventListener('mousemove', (e) => {
+            mouse.x = e.clientX;
+            mouse.y = e.clientY;
+            mouse.active = true;
+        }, { passive: true });
+        window.addEventListener('mouseleave', () => {
+            mouse.active = false;
+        });
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden && rafId) {
+                cancelAnimationFrame(rafId);
+                rafId = null;
+            } else if (!document.hidden && !rafId) {
+                rafId = requestAnimationFrame(drawFrame);
+            }
+        });
+
+        resize();
+        rafId = requestAnimationFrame(drawFrame);
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        setupMotionObservers();
+        initFullScreenBackground();
+    });
 
     function escapeHtml(str) {
         if (str === null || str === undefined) return '';

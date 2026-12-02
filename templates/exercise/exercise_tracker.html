@@ -1,0 +1,704 @@
+{% extends 'base.html' %}
+{% block title %}Exercise Tracker{% endblock %}
+{% block page_heading %}Exercise Tracker{% endblock %}
+{% block page_subheading %}Create workout routines, schedule sessions on exact dates, and track duration & progress.{% endblock %}
+
+{% block topbar_actions %}
+<div class="d-flex align-items-center gap-2 flex-wrap">
+    <input type="date" id="exerciseDate" class="form-control form-control-sm" value="{{ today }}" style="width: 150px;">
+    <div class="btn-group period-pills" role="group">
+        <button type="button" class="btn btn-sm btn-primary ex-period-btn" data-period="daily">Daily</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary ex-period-btn" data-period="weekly">Weekly</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary ex-period-btn" data-period="monthly">Monthly</button>
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-primary" id="openAddRoutineBtn">
+        <i class="bi bi-collection me-1"></i> New Routine
+    </button>
+    <button type="button" class="btn btn-sm btn-primary" id="openAddSessionBtn">
+        <i class="bi bi-plus-lg me-1"></i> Schedule Workout
+    </button>
+</div>
+{% endblock %}
+
+{% block content %}
+<!-- Exercise KPIs -->
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-3">
+        <div class="lifeos-card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="small text-muted fw-semibold">WORKOUT COMPLETION</div>
+                    <div class="fs-3 fw-bold mt-1" id="exCompletionPct">{{ initial_stats.percentage }}%</div>
+                    <div class="small text-muted" id="exCompletionCounts">{{ initial_stats.completed }} / {{ initial_stats.total }} workouts</div>
+                </div>
+                <div class="metric-icon metric-icon-exercise"><i class="bi bi-trophy-fill"></i></div>
+            </div>
+            <div class="progress mt-3">
+                <div class="progress-bar bg-primary" id="exCompletionBar" style="width: {{ initial_stats.percentage }}%"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-3">
+        <div class="lifeos-card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="small text-muted fw-semibold">DURATION COMPLETED</div>
+                    <div class="fs-3 fw-bold mt-1" id="exDurationCompleted">{{ initial_stats.duration_completed }} min</div>
+                    <div class="small text-muted">Scheduled: <span id="exDurationTotal">{{ initial_stats.duration_total }}</span> min</div>
+                </div>
+                <div class="metric-icon metric-icon-diet"><i class="bi bi-stopwatch-fill"></i></div>
+            </div>
+            <div class="progress mt-3">
+                <div class="progress-bar bg-success" id="exDurationBar" style="width: 0%"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-3">
+        <div class="lifeos-card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="small text-muted fw-semibold">CALORIES BURNED</div>
+                    <div class="fs-3 fw-bold mt-1" id="exCaloriesBurned">{{ initial_stats.calories_burned }} kcal</div>
+                    <div class="small text-muted" id="exRangeLabel">{{ today }}</div>
+                </div>
+                <div class="metric-icon metric-icon-danger"><i class="bi bi-lightning-charge-fill"></i></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-3">
+        <div class="lifeos-card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="small text-muted fw-semibold">WORKOUT ROUTINES</div>
+                    <div class="fs-3 fw-bold mt-1" id="exRoutineCount">{{ routines|length }}</div>
+                    <div class="small text-muted">Reusable templates</div>
+                </div>
+                <div class="metric-icon metric-icon-primary"><i class="bi bi-journal-check"></i></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Calendar + Sessions & Routines -->
+<div class="row g-4 mb-4">
+    <div class="col-xl-7">
+        <div class="lifeos-card p-3 p-md-4 h-100">
+            <div class="mb-3">
+                <h2 class="h6 fw-bold mb-0">Workout Calendar</h2>
+                <small class="text-muted">Select any date to schedule a workout or drag sessions to reschedule.</small>
+            </div>
+            <div id="exerciseCalendar"></div>
+        </div>
+    </div>
+
+    <div class="col-xl-5 d-flex flex-column gap-4">
+        <div class="lifeos-card p-3 p-md-4">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <h2 class="h6 fw-bold mb-0">Scheduled Sessions (<span id="exListRangeLabel">{{ today }}</span>)</h2>
+            </div>
+            <div class="row g-2 mb-3">
+                <div class="col-sm-5">
+                    <input type="search" id="exSearch" class="form-control form-control-sm" placeholder="Search workouts...">
+                </div>
+                <div class="col-sm-4">
+                    <select id="exCategoryFilter" class="form-select form-select-sm">
+                        <option value="">All types</option>
+                        {% for val, label in category_choices %}
+                        <option value="{{ val }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-sm-3">
+                    <select id="exStatusFilter" class="form-select form-select-sm">
+                        <option value="">All</option>
+                        <option value="pending">Pending</option>
+                        <option value="completed">Done</option>
+                    </select>
+                </div>
+            </div>
+            <div id="exerciseSessionList" class="d-flex flex-column gap-2 overflow-auto" style="max-height: 290px;"></div>
+        </div>
+
+        <div class="lifeos-card p-3 p-md-4">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <div>
+                    <h2 class="h6 fw-bold mb-0">Workout Routines Library</h2>
+                    <small class="text-muted">Click "Schedule" to add a routine to your calendar.</small>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="inlineAddRoutineBtn">+ Routine</button>
+            </div>
+            <div id="workoutRoutinesList" class="d-flex flex-column gap-2 overflow-auto" style="max-height: 230px;"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Fitness Progress Chart -->
+<div class="lifeos-card p-4">
+    <div class="mb-3">
+        <h2 class="h6 fw-bold mb-0">Fitness Duration & Completion Progress</h2>
+        <small class="text-muted">Active workout minutes and completion rate across daily, weekly, and monthly views</small>
+    </div>
+    <div class="chart-box">
+        <canvas id="exerciseTrendChart"></canvas>
+    </div>
+</div>
+
+<!-- Schedule / Edit Session Modal -->
+<div class="modal fade" id="sessionModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form class="modal-content" id="sessionForm">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold" id="sessionModalTitle">Schedule Workout</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="sessionId">
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">From Routine (Optional)</label>
+                    <select id="sessionRoutine" class="form-select">
+                        <option value="">Custom workout</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Workout Title *</label>
+                    <input type="text" id="sessionTitle" class="form-control" placeholder="e.g. Morning 5K Run" required>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-sm-6">
+                        <label class="form-label small fw-semibold">Category</label>
+                        <select id="sessionCategory" class="form-select">
+                            {% for val, label in category_choices %}
+                            <option value="{{ val }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label small fw-semibold">Intensity</label>
+                        <select id="sessionIntensity" class="form-select">
+                            {% for val, label in intensity_choices %}
+                            <option value="{{ val }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-sm-6">
+                        <label class="form-label small fw-semibold">Date *</label>
+                        <input type="date" id="sessionDate" class="form-control" required>
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label small fw-semibold">Time</label>
+                        <input type="time" id="sessionTime" class="form-control">
+                    </div>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold">Duration (min) *</label>
+                        <input type="number" id="sessionDuration" class="form-control" min="1" value="45" required>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold">Calories Burned</label>
+                        <input type="number" id="sessionCalories" class="form-control" min="0" value="300">
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Exercises / Notes</label>
+                    <textarea id="sessionNotes" class="form-control" rows="2" placeholder="Sets, reps, distance, or notes..."></textarea>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="sessionCompleted">
+                    <label class="form-check-label small fw-semibold" for="sessionCompleted">Mark as completed</label>
+                </div>
+            </div>
+            <div class="modal-footer justify-content-between">
+                <button type="button" class="btn btn-outline-danger d-none" id="deleteSessionBtn">Delete</button>
+                <div class="ms-auto d-flex gap-2">
+                    <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save Workout</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Create / Edit Routine Modal -->
+<div class="modal fade" id="routineModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form class="modal-content" id="routineForm">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold" id="routineModalTitle">New Workout Routine</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="routineId">
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Routine Name *</label>
+                    <input type="text" id="routineName" class="form-control" placeholder="e.g. Full Body Kettlebell Circuit" required>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-sm-6">
+                        <label class="form-label small fw-semibold">Category</label>
+                        <select id="routineCategory" class="form-select">
+                            {% for val, label in category_choices %}
+                            <option value="{{ val }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label small fw-semibold">Intensity</label>
+                        <select id="routineIntensity" class="form-select">
+                            {% for val, label in intensity_choices %}
+                            <option value="{{ val }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold">Default Duration (min)</label>
+                        <input type="number" id="routineDuration" class="form-control" min="1" value="45">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold">Est. Calories</label>
+                        <input type="number" id="routineCalories" class="form-control" min="0" value="320">
+                    </div>
+                </div>
+                <div>
+                    <label class="form-label small fw-semibold">Exercises List</label>
+                    <textarea id="routineExercises" class="form-control" rows="3" placeholder="Squats 4x10, Pushups 3x15, Plank 3x60s..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer justify-content-between">
+                <button type="button" class="btn btn-outline-danger d-none" id="deleteRoutineBtn">Delete</button>
+                <div class="ms-auto d-flex gap-2">
+                    <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save Routine</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(() => {
+    let currentPeriod = 'daily';
+    let exCalendar = null;
+    let exChart = null;
+    let cachedSessions = [];
+    let cachedRoutines = [];
+
+    const sessionModal = new bootstrap.Modal(document.getElementById('sessionModal'));
+    const routineModal = new bootstrap.Modal(document.getElementById('routineModal'));
+
+    const dateInput = document.getElementById('exerciseDate');
+    const searchInput = document.getElementById('exSearch');
+    const categoryFilter = document.getElementById('exCategoryFilter');
+    const statusFilter = document.getElementById('exStatusFilter');
+    const routineSelect = document.getElementById('sessionRoutine');
+
+    function filterParams() {
+        const params = new URLSearchParams();
+        if (categoryFilter.value) params.set('category', categoryFilter.value);
+        if (statusFilter.value) params.set('status', statusFilter.value);
+        if (searchInput.value.trim()) params.set('q', searchInput.value.trim());
+        return params;
+    }
+
+    function populateRoutineSelect() {
+        const prev = routineSelect.value;
+        routineSelect.innerHTML = '<option value="">Custom workout</option>' +
+            cachedRoutines.map(r => `<option value="${r.id}">${LifeOS.escapeHtml(r.name)} (${r.default_duration_minutes}m)</option>`).join('');
+        routineSelect.value = prev;
+    }
+
+    function openSessionModal(session = null, defaultDate = null, defaultTime = '', presetRoutine = null) {
+        populateRoutineSelect();
+        document.getElementById('sessionId').value = session ? session.id : '';
+        document.getElementById('sessionModalTitle').textContent = session ? 'Edit Workout' : 'Schedule Workout';
+        document.getElementById('sessionRoutine').value = session ? (session.routine_id || '') : (presetRoutine ? presetRoutine.id : '');
+        document.getElementById('sessionTitle').value = session ? session.title : (presetRoutine ? presetRoutine.name : '');
+        document.getElementById('sessionCategory').value = session ? session.category : (presetRoutine ? presetRoutine.category : 'strength');
+        document.getElementById('sessionIntensity').value = session ? session.intensity : (presetRoutine ? presetRoutine.intensity : 'moderate');
+        document.getElementById('sessionDate').value = session ? session.scheduled_date : (defaultDate || dateInput.value || '{{ today }}');
+        document.getElementById('sessionTime').value = session ? (session.scheduled_time || '') : defaultTime;
+        document.getElementById('sessionDuration').value = session ? session.duration_minutes : (presetRoutine ? presetRoutine.default_duration_minutes : 45);
+        document.getElementById('sessionCalories').value = session ? session.calories_burned : (presetRoutine ? presetRoutine.estimated_calories : 300);
+        document.getElementById('sessionNotes').value = session ? (session.notes || '') : (presetRoutine ? presetRoutine.exercises_description : '');
+        document.getElementById('sessionCompleted').checked = session ? session.is_completed : false;
+        document.getElementById('deleteSessionBtn').classList.toggle('d-none', !session);
+        sessionModal.show();
+    }
+
+    function openRoutineModal(routine = null) {
+        document.getElementById('routineId').value = routine ? routine.id : '';
+        document.getElementById('routineModalTitle').textContent = routine ? 'Edit Routine' : 'New Workout Routine';
+        document.getElementById('routineName').value = routine ? routine.name : '';
+        document.getElementById('routineCategory').value = routine ? routine.category : 'strength';
+        document.getElementById('routineIntensity').value = routine ? routine.intensity : 'moderate';
+        document.getElementById('routineDuration').value = routine ? routine.default_duration_minutes : 45;
+        document.getElementById('routineCalories').value = routine ? routine.estimated_calories : 320;
+        document.getElementById('routineExercises').value = routine ? (routine.exercises_description || '') : '';
+        document.getElementById('deleteRoutineBtn').classList.toggle('d-none', !routine);
+        routineModal.show();
+    }
+
+    routineSelect.addEventListener('change', () => {
+        const rid = routineSelect.value;
+        if (!rid) return;
+        const r = cachedRoutines.find(x => String(x.id) === String(rid));
+        if (!r) return;
+        document.getElementById('sessionTitle').value = r.name;
+        document.getElementById('sessionCategory').value = r.category;
+        document.getElementById('sessionIntensity').value = r.intensity;
+        document.getElementById('sessionDuration').value = r.default_duration_minutes;
+        document.getElementById('sessionCalories').value = r.estimated_calories;
+        document.getElementById('sessionNotes').value = r.exercises_description || '';
+    });
+
+    function renderStats(data) {
+        const st = data.stats;
+        const rangeLabel = LifeOS.formatDateRangeLabel(data.period, data.start_date, data.end_date);
+        document.getElementById('exCompletionPct').textContent = `${st.percentage}%`;
+        document.getElementById('exCompletionCounts').textContent = `${st.completed} / ${st.total} workouts`;
+        document.getElementById('exCompletionBar').style.width = `${st.percentage}%`;
+
+        document.getElementById('exDurationCompleted').textContent = `${st.duration_completed} min`;
+        document.getElementById('exDurationTotal').textContent = st.duration_total;
+        const durPct = st.duration_total > 0 ? Math.min(100, Math.round((st.duration_completed / st.duration_total) * 100)) : 0;
+        document.getElementById('exDurationBar').style.width = `${durPct}%`;
+
+        document.getElementById('exCaloriesBurned').textContent = `${st.calories_burned} kcal`;
+        document.getElementById('exRangeLabel').textContent = rangeLabel;
+        document.getElementById('exListRangeLabel').textContent = rangeLabel;
+        document.getElementById('exRoutineCount').textContent = data.routines.length;
+    }
+
+    function renderSessions(sessions) {
+        cachedSessions = sessions;
+        const list = document.getElementById('exerciseSessionList');
+        if (!sessions.length) {
+            list.innerHTML = `<div class="text-center py-4 text-muted small">No workouts scheduled in this period.</div>`;
+            return;
+        }
+        list.innerHTML = sessions.map(s => `
+            <div class="tracker-item ${s.is_completed ? 'completed' : ''}">
+                <div class="d-flex align-items-start gap-2 flex-grow-1">
+                    <button type="button" class="check-toggle-btn ${s.is_completed ? 'checked' : ''}" data-action="toggle" data-id="${s.id}">
+                        <i class="bi bi-check-lg small"></i>
+                    </button>
+                    <div>
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <span class="badge bg-primary-subtle text-primary">${LifeOS.escapeHtml(s.category_label)}</span>
+                            <span class="fw-semibold tracker-item-title">${LifeOS.escapeHtml(s.title)}</span>
+                        </div>
+                        <div class="small text-muted mt-1">
+                            ${LifeOS.escapeHtml(s.scheduled_date)} ${s.scheduled_time ? '• ' + LifeOS.escapeHtml(s.scheduled_time) : ''}
+                            • ${s.duration_minutes} min • ${s.calories_burned} kcal (${LifeOS.escapeHtml(s.intensity_label)})
+                        </div>
+                    </div>
+                </div>
+                <div class="d-flex gap-1">
+                    <button type="button" class="btn btn-sm btn-light border" data-action="edit" data-id="${s.id}"><i class="bi bi-pencil"></i></button>
+                    <button type="button" class="btn btn-sm btn-light border text-danger" data-action="delete" data-id="${s.id}"><i class="bi bi-trash"></i></button>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    function renderRoutines(routines) {
+        cachedRoutines = routines;
+        const list = document.getElementById('workoutRoutinesList');
+        if (!routines.length) {
+            list.innerHTML = `<div class="text-center py-3 text-muted small">No workout routines created yet.</div>`;
+            return;
+        }
+        list.innerHTML = routines.map(r => `
+            <div class="tracker-item">
+                <div>
+                    <div class="fw-semibold small">${LifeOS.escapeHtml(r.name)}</div>
+                    <div class="text-muted" style="font-size:0.78rem;">
+                        ${LifeOS.escapeHtml(r.category_label)} • ${r.default_duration_minutes} min • ${LifeOS.escapeHtml(r.intensity_label)}
+                    </div>
+                </div>
+                <div class="d-flex gap-1">
+                    <button type="button" class="btn btn-sm btn-outline-primary" data-raction="schedule" data-id="${r.id}">Schedule</button>
+                    <button type="button" class="btn btn-sm btn-light border" data-raction="edit" data-id="${r.id}"><i class="bi bi-pencil"></i></button>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    function renderChart(series) {
+        const ctx = document.getElementById('exerciseTrendChart');
+        if (exChart) exChart.destroy();
+        exChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: series.map(s => s.label),
+                datasets: [
+                    {
+                        label: 'Workout Completion %',
+                        data: series.map(s => s.exercise_pct),
+                        type: 'line',
+                        borderColor: '#3b82f6',
+                        backgroundColor: 'rgba(59, 130, 246, 0.12)',
+                        yAxisID: 'yPct',
+                        tension: 0.35,
+                        borderWidth: 3,
+                    },
+                    {
+                        label: 'Active Minutes',
+                        data: series.map(s => s.exercise_minutes),
+                        backgroundColor: 'rgba(16, 185, 129, 0.65)',
+                        borderRadius: 6,
+                        yAxisID: 'yMin',
+                    },
+                ],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    yPct: { type: 'linear', position: 'left', min: 0, max: 100, ticks: { callback: v => v + '%' } },
+                    yMin: { type: 'linear', position: 'right', beginAtZero: true, grid: { drawOnChartArea: false } },
+                },
+                plugins: { legend: { position: 'bottom' } }
+            }
+        });
+    }
+
+    async function refreshExerciseData(refetchCalendar = true) {
+        const params = filterParams();
+        params.set('period', currentPeriod);
+        params.set('date', dateInput.value || '{{ today }}');
+        params.set('granularity', currentPeriod);
+        try {
+            const data = await LifeOS.apiFetch(`{% url 'exercise:summary_api' %}?${params.toString()}`);
+            renderStats(data);
+            renderSessions(data.sessions);
+            renderRoutines(data.routines);
+            renderChart(data.series);
+            if (refetchCalendar && exCalendar) exCalendar.refetchEvents();
+        } catch (err) {
+            LifeOS.showToast(err.message, 'danger');
+        }
+    }
+
+    exCalendar = LifeOS.createCalendar(document.getElementById('exerciseCalendar'), {
+        events: (info, successCb, failureCb) => {
+            const params = filterParams();
+            params.set('start', info.startStr.slice(0, 10));
+            params.set('end', info.endStr.slice(0, 10));
+            LifeOS.apiFetch(`{% url 'exercise:events_api' %}?${params.toString()}`)
+                .then(successCb)
+                .catch(failureCb);
+        },
+        dateClick: (info) => {
+            const dStr = info.dateStr.slice(0, 10);
+            const tStr = info.dateStr.length > 10 ? info.dateStr.slice(11, 16) : '';
+            dateInput.value = dStr;
+            refreshExerciseData(false);
+            openSessionModal(null, dStr, tStr);
+        },
+        eventClick: (info) => {
+            const p = info.event.extendedProps;
+            openSessionModal({
+                id: info.event.id,
+                routine_id: p.routine_id,
+                title: info.event.title,
+                category: p.category,
+                intensity: p.intensity,
+                scheduled_date: p.scheduled_date,
+                scheduled_time: p.scheduled_time,
+                duration_minutes: p.duration_minutes,
+                calories_burned: p.calories_burned,
+                notes: p.notes,
+                is_completed: p.is_completed,
+            });
+        },
+        eventDrop: async (info) => {
+            const newDate = info.event.startStr.slice(0, 10);
+            const newTime = info.event.startStr.length > 10 ? info.event.startStr.slice(11, 16) : '';
+            try {
+                await LifeOS.apiFetch(`/exercise/api/sessions/${info.event.id}/update/`, {
+                    method: 'POST',
+                    body: { scheduled_date: newDate, scheduled_time: newTime },
+                });
+                LifeOS.showToast('Workout rescheduled.');
+                refreshExerciseData(false);
+            } catch (err) {
+                info.revert();
+                LifeOS.showToast(err.message, 'danger');
+            }
+        }
+    });
+
+    document.getElementById('openAddSessionBtn').addEventListener('click', () => openSessionModal());
+    document.getElementById('openAddRoutineBtn').addEventListener('click', () => openRoutineModal());
+    document.getElementById('inlineAddRoutineBtn').addEventListener('click', () => openRoutineModal());
+
+    document.getElementById('sessionForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = document.getElementById('sessionId').value;
+        const payload = {
+            routine_id: document.getElementById('sessionRoutine').value || null,
+            title: document.getElementById('sessionTitle').value,
+            category: document.getElementById('sessionCategory').value,
+            intensity: document.getElementById('sessionIntensity').value,
+            scheduled_date: document.getElementById('sessionDate').value,
+            scheduled_time: document.getElementById('sessionTime').value,
+            duration_minutes: document.getElementById('sessionDuration').value,
+            calories_burned: document.getElementById('sessionCalories').value,
+            notes: document.getElementById('sessionNotes').value,
+            is_completed: document.getElementById('sessionCompleted').checked,
+        };
+        const url = id ? `/exercise/api/sessions/${id}/update/` : `{% url 'exercise:session_create_api' %}`;
+        try {
+            await LifeOS.apiFetch(url, { method: 'POST', body: payload });
+            sessionModal.hide();
+            LifeOS.showToast(id ? 'Workout updated.' : 'Workout scheduled.');
+            await refreshExerciseData();
+        } catch (err) {
+            LifeOS.showToast(err.message, 'danger');
+        }
+    });
+
+    document.getElementById('deleteSessionBtn').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const id = document.getElementById('sessionId').value;
+        if (!id || btn.disabled) return;
+        btn.disabled = true;
+        try {
+            await LifeOS.apiFetch(`/exercise/api/sessions/${id}/delete/`, { method: 'POST', body: {} });
+            exCalendar?.getEventById(String(id))?.remove();
+            sessionModal.hide();
+            LifeOS.showToast('Workout deleted.');
+            await refreshExerciseData();
+        } catch (err) {
+            if (err.status === 404) {
+                exCalendar?.getEventById(String(id))?.remove();
+                sessionModal.hide();
+                await refreshExerciseData();
+            } else {
+                LifeOS.showToast(err.message, 'danger');
+            }
+        } finally {
+            btn.disabled = false;
+        }
+    });
+
+    document.getElementById('routineForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = document.getElementById('routineId').value;
+        const payload = {
+            name: document.getElementById('routineName').value,
+            category: document.getElementById('routineCategory').value,
+            intensity: document.getElementById('routineIntensity').value,
+            default_duration_minutes: document.getElementById('routineDuration').value,
+            estimated_calories: document.getElementById('routineCalories').value,
+            exercises_description: document.getElementById('routineExercises').value,
+        };
+        const url = id ? `/exercise/api/routines/${id}/update/` : `{% url 'exercise:routine_create_api' %}`;
+        try {
+            await LifeOS.apiFetch(url, { method: 'POST', body: payload });
+            routineModal.hide();
+            LifeOS.showToast(id ? 'Routine updated.' : 'Routine created.');
+            await refreshExerciseData(false);
+        } catch (err) {
+            LifeOS.showToast(err.message, 'danger');
+        }
+    });
+
+    document.getElementById('deleteRoutineBtn').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const id = document.getElementById('routineId').value;
+        if (!id || btn.disabled) return;
+        btn.disabled = true;
+        try {
+            await LifeOS.apiFetch(`/exercise/api/routines/${id}/delete/`, { method: 'POST', body: {} });
+            routineModal.hide();
+            LifeOS.showToast('Routine deleted.');
+            await refreshExerciseData(false);
+        } catch (err) {
+            if (err.status === 404) {
+                routineModal.hide();
+                await refreshExerciseData(false);
+            } else {
+                LifeOS.showToast(err.message, 'danger');
+            }
+        } finally {
+            btn.disabled = false;
+        }
+    });
+
+    document.getElementById('exerciseSessionList').addEventListener('click', async (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn || btn.disabled) return;
+        const id = btn.dataset.id;
+        const action = btn.dataset.action;
+        if (action === 'edit') {
+            const s = cachedSessions.find(x => String(x.id) === String(id));
+            if (s) openSessionModal(s);
+        } else if (action === 'toggle') {
+            btn.disabled = true;
+            try {
+                await LifeOS.apiFetch(`/exercise/api/sessions/${id}/toggle/`, { method: 'POST', body: {} });
+                await refreshExerciseData();
+            } catch (err) {
+                LifeOS.showToast(err.message, 'danger');
+            } finally {
+                btn.disabled = false;
+            }
+        } else if (action === 'delete') {
+            btn.disabled = true;
+            try {
+                await LifeOS.apiFetch(`/exercise/api/sessions/${id}/delete/`, { method: 'POST', body: {} });
+                exCalendar?.getEventById(String(id))?.remove();
+                LifeOS.showToast('Workout deleted.');
+                await refreshExerciseData();
+            } catch (err) {
+                if (err.status === 404) {
+                    exCalendar?.getEventById(String(id))?.remove();
+                    await refreshExerciseData();
+                } else {
+                    LifeOS.showToast(err.message, 'danger');
+                    btn.disabled = false;
+                }
+            }
+        }
+    });
+
+    document.getElementById('workoutRoutinesList').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-raction]');
+        if (!btn) return;
+        const r = cachedRoutines.find(x => String(x.id) === String(btn.dataset.id));
+        if (!r) return;
+        if (btn.dataset.raction === 'schedule') {
+            openSessionModal(null, dateInput.value || '{{ today }}', '', r);
+        } else if (btn.dataset.raction === 'edit') {
+            openRoutineModal(r);
+        }
+    });
+
+    document.querySelectorAll('.ex-period-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            currentPeriod = btn.dataset.period;
+            document.querySelectorAll('.ex-period-btn').forEach(b => {
+                b.className = b === btn ? 'btn btn-sm btn-primary ex-period-btn' : 'btn btn-sm btn-outline-secondary ex-period-btn';
+            });
+            refreshExerciseData(false);
+        });
+    });
+
+    [dateInput, categoryFilter, statusFilter].forEach(el => el.addEventListener('change', () => refreshExerciseData()));
+    searchInput.addEventListener('input', () => refreshExerciseData());
+
+    refreshExerciseData(false);
+})();
+</script>
+{% endblock %}

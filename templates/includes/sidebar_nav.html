@@ -1,0 +1,62 @@
+{% with url_name=request.resolver_match.url_name app_name=request.resolver_match.app_name %}
+<a href="{% url 'core:dashboard' %}" class="lifeos-brand">
+    <div class="lifeos-brand-mark"><i class="bi bi-layers-fill"></i></div>
+    <div>
+        <div class="brand-title fw-bold fs-5 lh-1">LifeOS</div>
+        <small class="text-secondary" style="font-size: 0.72rem;">Personal Tracker</small>
+    </div>
+</a>
+
+<div class="lifeos-nav">
+    <div class="lifeos-nav-section-label">Overview</div>
+    <a href="{% url 'core:dashboard' %}" class="lifeos-nav-link {% if app_name == 'core' and url_name == 'dashboard' %}active{% endif %}">
+        <i class="bi bi-grid-1x2-fill"></i>
+        <span>Dashboard</span>
+    </a>
+    <a href="{% url 'core:daily_records' %}" class="lifeos-nav-link {% if app_name == 'core' and url_name == 'daily_records' %}active{% endif %}">
+        <i class="bi bi-calendar2-check-fill"></i>
+        <span>Per Day Record</span>
+    </a>
+
+    <div class="lifeos-nav-section-label">Trackers</div>
+    <a href="{% url 'diet:home' %}" class="lifeos-nav-link {% if app_name == 'diet' %}active{% endif %}">
+        <i class="bi bi-egg-fried"></i>
+        <span>Diet Tracker</span>
+    </a>
+    <a href="{% url 'exercise:home' %}" class="lifeos-nav-link {% if app_name == 'exercise' %}active{% endif %}">
+        <i class="bi bi-heart-pulse-fill"></i>
+        <span>Exercise Tracker</span>
+    </a>
+    <a href="{% url 'work:home' %}" class="lifeos-nav-link {% if app_name == 'work' %}active{% endif %}">
+        <i class="bi bi-check2-square"></i>
+        <span>Work Manager</span>
+    </a>
+
+    <div class="lifeos-nav-section-label">Account</div>
+    <a href="{% url 'accounts:settings' %}" class="lifeos-nav-link {% if app_name == 'accounts' and url_name == 'settings' %}active{% endif %}">
+        <i class="bi bi-sliders"></i>
+        <span>Personal Goals</span>
+    </a>
+</div>
+
+<div class="mt-auto pt-3 border-top border-secondary border-opacity-25">
+    <div class="d-flex align-items-center justify-content-between px-2 py-2">
+        <div class="d-flex align-items-center gap-2 overflow-hidden">
+            <div class="rounded-circle bg-primary bg-opacity-25 text-white d-grid place-items-center fw-bold"
+                 style="width:34px;height:34px;flex-shrink:0;display:grid;place-items:center;">
+                {{ request.user.username|slice:":1"|upper }}
+            </div>
+            <div class="text-truncate">
+                <div class="small fw-semibold text-white text-truncate">{{ request.user.get_full_name|default:request.user.username }}</div>
+                <div class="text-secondary text-truncate" style="font-size: 0.72rem;">@{{ request.user.username }}</div>
+            </div>
+        </div>
+        <form method="post" action="{% url 'accounts:logout' %}" class="m-0">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-sm btn-outline-secondary text-light border-opacity-25" title="Sign out">
+                <i class="bi bi-box-arrow-right"></i>
+            </button>
+        </form>
+    </div>
+</div>
+{% endwith %}

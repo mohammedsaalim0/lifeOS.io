@@ -1,0 +1,4 @@
+Django>=5.1,<7.0
+tzdata>=2024.1
+whitenoise>=6.8
+psycopg[binary]>=3.2

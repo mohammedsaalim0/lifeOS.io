@@ -1,0 +1,357 @@
+{% extends 'base.html' %}
+{% block title %}Per Day Record{% endblock %}
+{% block page_heading %}Per Day Record{% endblock %}
+{% block page_subheading %}Browse stored daily archives, missed items, statistic bar graphs & download performance reports.{% endblock %}
+
+{% block topbar_actions %}
+<div class="d-flex align-items-center gap-2 flex-wrap">
+    <input type="date" id="recordDatePicker" class="form-control form-control-sm" value="{{ today }}" style="width: 155px;">
+    <a id="downloadReportBtn" href="{% url 'core:download_daily_report' %}?date={{ today }}" class="btn btn-sm btn-primary">
+        <i class="bi bi-download me-1"></i> Download Report
+    </a>
+    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="window.print()">
+        <i class="bi bi-printer me-1"></i> Print / PDF
+    </button>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+    <!-- Stored Previous Days History -->
+    <div class="col-lg-4">
+        <div class="lifeos-card p-3 p-md-4 h-100 d-flex flex-column">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <div>
+                    <h2 class="h6 fw-bold mb-0">Stored Daily Records</h2>
+                    <small class="text-muted">All days with tracked activities</small>
+                </div>
+                <span class="badge bg-primary-subtle text-primary" id="historyCountBadge">0 days</span>
+            </div>
+
+            <div class="mb-3">
+                <input type="search" id="historySearch" class="form-control form-control-sm" placeholder="Filter by date (YYYY-MM-DD or month)...">
+            </div>
+
+            <div id="recordsHistoryList" class="d-flex flex-column gap-2 overflow-auto" style="max-height: 680px;"></div>
+        </div>
+    </div>
+
+    <!-- Selected Day Full Report -->
+    <div class="col-lg-8 d-flex flex-column gap-4">
+        <!-- Day KPI Summary -->
+        <div class="lifeos-card p-4">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+                <div>
+                    <h2 class="h5 fw-bold mb-0" id="selectedDateHeading">{{ today }}</h2>
+                    <small class="text-muted">Daily performance summary across all trackers</small>
+                </div>
+                <span class="badge bg-indigo-subtle text-primary fs-6 px-3 py-2 rounded-pill" id="overallRateBadge" style="background: rgba(79,70,229,0.12); color: #4f46e5;">0% Overall</span>
+            </div>
+
+            <div class="row g-3">
+                <div class="col-sm-6 col-xl-3">
+                    <div class="p-3 rounded-3 border bg-light bg-opacity-50 h-100">
+                        <div class="small text-muted fw-semibold">OVERALL</div>
+                        <div class="fs-4 fw-bold text-primary" id="recOverallPct">0%</div>
+                        <div class="small text-muted" id="recOverallCounts">0 / 0 completed</div>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-xl-3">
+                    <div class="p-3 rounded-3 border bg-light bg-opacity-50 h-100">
+                        <div class="small text-muted fw-semibold">DIET</div>
+                        <div class="fs-4 fw-bold text-success" id="recDietPct">0%</div>
+                        <div class="small text-muted" id="recDietDetail">0 / 0 meals</div>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-xl-3">
+                    <div class="p-3 rounded-3 border bg-light bg-opacity-50 h-100">
+                        <div class="small text-muted fw-semibold">EXERCISE</div>
+                        <div class="fs-4 fw-bold text-info" style="color: #3b82f6 !important;" id="recExPct">0%</div>
+                        <div class="small text-muted" id="recExDetail">0 / 0 workouts</div>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-xl-3">
+                    <div class="p-3 rounded-3 border bg-light bg-opacity-50 h-100">
+                        <div class="small text-muted fw-semibold">WORK</div>
+                        <div class="fs-4 fw-bold text-warning" style="color: #d97706 !important;" id="recWorkPct">0%</div>
+                        <div class="small text-muted" id="recWorkDetail">0 / 0 tasks</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Statistic Bars Graphs -->
+        <div class="row g-4">
+            <div class="col-md-6">
+                <div class="lifeos-card p-4 h-100">
+                    <h3 class="h6 fw-bold mb-1">Completion Rate Bars</h3>
+                    <small class="text-muted d-block mb-3">Overall & per-section completion percentage</small>
+                    <div class="chart-box" style="height: 230px;">
+                        <canvas id="recordPctBarChart"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="lifeos-card p-4 h-100">
+                    <h3 class="h6 fw-bold mb-1">Completed vs Missed Bars</h3>
+                    <small class="text-muted d-block mb-3">Item count breakdown by section</small>
+                    <div class="chart-box" style="height: 230px;">
+                        <canvas id="recordCountBarChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Missed Items & Completed Items -->
+        <div class="row g-4">
+            <div class="col-md-6">
+                <div class="lifeos-card p-4 h-100">
+                    <div class="d-flex align-items-center justify-content-between mb-3">
+                        <h3 class="h6 fw-bold mb-0 text-danger"><i class="bi bi-exclamation-circle me-1"></i> What You Missed</h3>
+                        <span class="badge bg-danger-subtle text-danger" id="missedCountBadge">0</span>
+                    </div>
+                    <div id="missedItemsList" class="d-flex flex-column gap-2"></div>
+                </div>
+            </div>
+
+            <div class="col-md-6">
+                <div class="lifeos-card p-4 h-100">
+                    <div class="d-flex align-items-center justify-content-between mb-3">
+                        <h3 class="h6 fw-bold mb-0 text-success"><i class="bi bi-check-circle me-1"></i> Completed Items</h3>
+                        <span class="badge bg-success-subtle text-success" id="completedCountBadge">0</span>
+                    </div>
+                    <div id="completedItemsList" class="d-flex flex-column gap-2"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Daily Reflection / Note -->
+        <div class="lifeos-card p-4">
+            <h3 class="h6 fw-bold mb-2">Daily Reflection & Notes</h3>
+            <p class="small text-muted mb-3">Save a personal note or takeaway for this day's record (included in your downloaded report).</p>
+            <form id="dailyNoteForm">
+                <textarea id="dailyReflectionNote" class="form-control mb-3" rows="3" placeholder="What went well today? What blocked missed items?"></textarea>
+                <div class="d-flex justify-content-end">
+                    <button type="submit" id="saveNoteBtn" class="btn btn-primary btn-sm px-3">
+                        <i class="bi bi-save me-1"></i> Save Day Note
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(() => {
+    const datePicker = document.getElementById('recordDatePicker');
+    const downloadBtn = document.getElementById('downloadReportBtn');
+    const historySearch = document.getElementById('historySearch');
+
+    let pctChart = null;
+    let countChart = null;
+    let allHistory = [];
+
+    function renderHistoryList() {
+        const q = historySearch.value.trim().toLowerCase();
+        const filtered = q
+            ? allHistory.filter(h => h.date.toLowerCase().includes(q) || h.day_name.toLowerCase().includes(q))
+            : allHistory;
+
+        document.getElementById('historyCountBadge').textContent = `${allHistory.length} ${allHistory.length === 1 ? 'day' : 'days'}`;
+        const list = document.getElementById('recordsHistoryList');
+        if (!filtered.length) {
+            list.innerHTML = `<div class="text-center py-4 text-muted small">No stored daily records yet. Schedule meals, workouts, or tasks to build your daily history.</div>`;
+            return;
+        }
+        const selectedDate = datePicker.value;
+        list.innerHTML = filtered.map(h => `
+            <button type="button" class="text-start tracker-item w-100 ${h.date === selectedDate ? 'border-primary bg-primary-subtle bg-opacity-10' : ''}" data-rec-date="${h.date}">
+                <div>
+                    <div class="fw-semibold small">${LifeOS.escapeHtml(h.day_name)}</div>
+                    <div class="text-muted" style="font-size: 0.78rem;">
+                        ${h.overall_completed}/${h.overall_total} done
+                        ${h.missed_count > 0 ? `• <span class="text-danger fw-semibold">${h.missed_count} missed</span>` : '• All done'}
+                        ${h.has_note ? '• <i class="bi bi-journal-text"></i>' : ''}
+                    </div>
+                </div>
+                <span class="badge ${h.overall_percentage >= 80 ? 'bg-success' : (h.overall_percentage >= 50 ? 'bg-primary' : 'bg-secondary')}">${h.overall_percentage}%</span>
+            </button>
+        `).join('');
+    }
+
+    function renderBarCharts(stats) {
+        const pctCtx = document.getElementById('recordPctBarChart');
+        if (pctChart) pctChart.destroy();
+        pctChart = new Chart(pctCtx, {
+            type: 'bar',
+            data: {
+                labels: ['Overall', 'Diet', 'Exercise', 'Work'],
+                datasets: [{
+                    label: 'Completion %',
+                    data: [
+                        stats.overall.percentage,
+                        stats.diet.percentage,
+                        stats.exercise.percentage,
+                        stats.work.percentage,
+                    ],
+                    backgroundColor: ['#4f46e5', '#10b981', '#3b82f6', '#f59e0b'],
+                    borderRadius: 8,
+                }],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: { beginAtZero: true, max: 100, ticks: { callback: v => v + '%' } }
+                },
+                plugins: { legend: { display: false } }
+            }
+        });
+
+        const countCtx = document.getElementById('recordCountBarChart');
+        if (countChart) countChart.destroy();
+        countChart = new Chart(countCtx, {
+            type: 'bar',
+            data: {
+                labels: ['Diet', 'Exercise', 'Work'],
+                datasets: [
+                    {
+                        label: 'Completed',
+                        data: [stats.diet.completed, stats.exercise.completed, stats.work.completed],
+                        backgroundColor: '#10b981',
+                        borderRadius: 6,
+                    },
+                    {
+                        label: 'Missed',
+                        data: [
+                            stats.diet.pending,
+                            stats.exercise.pending,
+                            stats.work.pending + stats.work.overdue,
+                        ],
+                        backgroundColor: '#ef4444',
+                        borderRadius: 6,
+                    },
+                ],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: { beginAtZero: true, ticks: { precision: 0 } }
+                },
+                plugins: { legend: { position: 'bottom' } }
+            }
+        });
+    }
+
+    function renderSelected(sel) {
+        const st = sel.stats;
+        document.getElementById('selectedDateHeading').textContent = sel.date_display;
+        document.getElementById('overallRateBadge').textContent = `${st.overall.percentage}% Overall`;
+        document.getElementById('recOverallPct').textContent = `${st.overall.percentage}%`;
+        document.getElementById('recOverallCounts').textContent = `${st.overall.completed} / ${st.overall.total} completed`;
+
+        document.getElementById('recDietPct').textContent = `${st.diet.percentage}%`;
+        document.getElementById('recDietDetail').textContent = `${st.diet.completed} / ${st.diet.total} meals • ${st.diet.calories_completed} kcal`;
+
+        document.getElementById('recExPct').textContent = `${st.exercise.percentage}%`;
+        document.getElementById('recExDetail').textContent = `${st.exercise.completed} / ${st.exercise.total} workouts • ${st.exercise.duration_completed}m`;
+
+        document.getElementById('recWorkPct').textContent = `${st.work.percentage}%`;
+        document.getElementById('recWorkDetail').textContent = `${st.work.completed} / ${st.work.total} tasks • ${st.work.overdue} overdue`;
+
+        document.getElementById('dailyReflectionNote').value = sel.reflection_note || '';
+        downloadBtn.href = `{% url 'core:download_daily_report' %}?date=${encodeURIComponent(sel.date)}`;
+
+        const missedList = document.getElementById('missedItemsList');
+        document.getElementById('missedCountBadge').textContent = sel.missed_items.length;
+        if (!sel.missed_items.length) {
+            missedList.innerHTML = `<div class="text-center py-4 text-muted small">Nothing missed on this date!</div>`;
+        } else {
+            missedList.innerHTML = sel.missed_items.map(item => `
+                <div class="tracker-item overdue">
+                    <div>
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <span class="badge bg-danger-subtle text-danger">${LifeOS.escapeHtml(item.section)}</span>
+                            <span class="badge bg-light text-dark border">${LifeOS.escapeHtml(item.badge)}</span>
+                            <span class="fw-semibold small">${LifeOS.escapeHtml(item.title)}</span>
+                        </div>
+                        <div class="small text-muted mt-1">${LifeOS.escapeHtml(item.detail)} ${item.time ? '• ' + LifeOS.escapeHtml(item.time) : ''}</div>
+                    </div>
+                    <span class="badge bg-danger">${LifeOS.escapeHtml(item.status)}</span>
+                </div>
+            `).join('');
+        }
+
+        const compList = document.getElementById('completedItemsList');
+        document.getElementById('completedCountBadge').textContent = sel.completed_items.length;
+        if (!sel.completed_items.length) {
+            compList.innerHTML = `<div class="text-center py-4 text-muted small">No completed items on this date.</div>`;
+        } else {
+            compList.innerHTML = sel.completed_items.map(item => `
+                <div class="tracker-item">
+                    <div>
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <span class="badge bg-success-subtle text-success">${LifeOS.escapeHtml(item.section)}</span>
+                            <span class="badge bg-light text-dark border">${LifeOS.escapeHtml(item.badge)}</span>
+                            <span class="fw-semibold small">${LifeOS.escapeHtml(item.title)}</span>
+                        </div>
+                        <div class="small text-muted mt-1">${LifeOS.escapeHtml(item.detail)} ${item.time ? '• ' + LifeOS.escapeHtml(item.time) : ''}</div>
+                    </div>
+                    <span class="badge bg-success">Done</span>
+                </div>
+            `).join('');
+        }
+
+        renderBarCharts(st);
+    }
+
+    async function loadRecords() {
+        const d = datePicker.value || '{{ today }}';
+        try {
+            const data = await LifeOS.apiFetch(`{% url 'core:daily_records_api' %}?date=${encodeURIComponent(d)}`);
+            allHistory = data.history || [];
+            renderSelected(data.selected);
+            renderHistoryList();
+        } catch (err) {
+            LifeOS.showToast(err.message, 'danger');
+        }
+    }
+
+    document.getElementById('recordsHistoryList').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-rec-date]');
+        if (!btn) return;
+        datePicker.value = btn.dataset.recDate;
+        loadRecords();
+    });
+
+    datePicker.addEventListener('change', loadRecords);
+    historySearch.addEventListener('input', renderHistoryList);
+
+    document.getElementById('dailyNoteForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('saveNoteBtn');
+        btn.disabled = true;
+        try {
+            await LifeOS.apiFetch("{% url 'core:save_daily_note_api' %}", {
+                method: 'POST',
+                body: {
+                    date: datePicker.value || '{{ today }}',
+                    reflection_note: document.getElementById('dailyReflectionNote').value,
+                }
+            });
+            LifeOS.showToast('Daily reflection note saved.');
+            await loadRecords();
+        } catch (err) {
+            LifeOS.showToast(err.message, 'danger');
+        } finally {
+            btn.disabled = false;
+        }
+    });
+
+    loadRecords();
+})();
+</script>
+{% endblock %}

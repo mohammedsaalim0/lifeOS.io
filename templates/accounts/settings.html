@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+{% block title %}Personal Goals{% endblock %}
+{% block page_heading %}Personal Goals & Targets{% endblock %}
+{% block page_subheading %}Customize daily nutrition, fitness, and work targets used across your dashboard.{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="lifeos-card p-4">
+            <h2 class="h6 fw-bold mb-3">Daily & Weekly Targets</h2>
+            <form method="post" novalidate>
+                {% csrf_token %}
+                <div class="row g-3">
+                    <div class="col-sm-6">
+                        <label class="form-label small fw-semibold">Daily Calorie Goal (kcal)</label>
+                        {{ form.daily_calorie_goal }}
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label small fw-semibold">Daily Protein Goal (g)</label>
+                        {{ form.daily_protein_goal }}
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label small fw-semibold">Daily Carbs Goal (g)</label>
+                        {{ form.daily_carbs_goal }}
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label small fw-semibold">Daily Fat Goal (g)</label>
+                        {{ form.daily_fat_goal }}
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label small fw-semibold">Daily Workout Minutes Goal</label>
+                        {{ form.daily_workout_minutes_goal }}
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label small fw-semibold">Weekly Workout Days Goal</label>
+                        {{ form.weekly_workout_days_goal }}
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label small fw-semibold">Daily Work Tasks Goal</label>
+                        {{ form.daily_work_tasks_goal }}
+                    </div>
+                </div>
+                <div class="mt-4 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary px-4">Save Goals</button>
+                    <a href="{% url 'core:dashboard' %}" class="btn btn-light border">Back to Dashboard</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

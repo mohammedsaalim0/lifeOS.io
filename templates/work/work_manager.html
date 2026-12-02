@@ -1,0 +1,536 @@
+{% extends 'base.html' %}
+{% block title %}Work Manager{% endblock %}
+{% block page_heading %}Work Manager{% endblock %}
+{% block page_subheading %}Manage tasks, priorities, deadlines, reminders, and track pending, completed & overdue work.{% endblock %}
+
+{% block topbar_actions %}
+<div class="d-flex align-items-center gap-2 flex-wrap">
+    <input type="date" id="workDate" class="form-control form-control-sm" value="{{ today }}" style="width: 150px;">
+    <div class="btn-group period-pills" role="group">
+        <button type="button" class="btn btn-sm btn-primary work-period-btn" data-period="daily">Daily</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary work-period-btn" data-period="weekly">Weekly</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary work-period-btn" data-period="monthly">Monthly</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary work-period-btn" data-period="all">All</button>
+    </div>
+    <button type="button" class="btn btn-sm btn-primary" id="openAddTaskBtn">
+        <i class="bi bi-plus-lg me-1"></i> New Task
+    </button>
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="workReminderAlert" class="alert alert-warning border-0 shadow-sm rounded-3 d-none mb-4">
+    <i class="bi bi-bell-fill me-2"></i>
+    <strong>Due Reminders:</strong> <span id="workReminderText"></span>
+</div>
+
+<!-- Work KPIs -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-xl-3">
+        <div class="lifeos-card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="small text-muted fw-semibold">COMPLETION RATE</div>
+                    <div class="fs-3 fw-bold mt-1" id="workCompletionPct">{{ initial_stats.percentage }}%</div>
+                    <div class="small text-muted" id="workCompletionCounts">{{ initial_stats.completed }} / {{ initial_stats.total }} tasks</div>
+                </div>
+                <div class="metric-icon metric-icon-primary"><i class="bi bi-check2-all"></i></div>
+            </div>
+            <div class="progress mt-3">
+                <div class="progress-bar bg-primary" id="workCompletionBar" style="width: {{ initial_stats.percentage }}%"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-6 col-xl-3">
+        <div class="lifeos-card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="small text-muted fw-semibold">PENDING</div>
+                    <div class="fs-3 fw-bold mt-1" id="workPendingCount">{{ initial_stats.pending }}</div>
+                    <div class="small text-muted" id="workRangeLabel">{{ today }}</div>
+                </div>
+                <div class="metric-icon metric-icon-work"><i class="bi bi-hourglass-split"></i></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-6 col-xl-3">
+        <div class="lifeos-card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="small text-muted fw-semibold">COMPLETED</div>
+                    <div class="fs-3 fw-bold mt-1 text-success" id="workCompletedCount">{{ initial_stats.completed }}</div>
+                    <div class="small text-muted">Tasks finished</div>
+                </div>
+                <div class="metric-icon metric-icon-diet"><i class="bi bi-check-circle-fill"></i></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-6 col-xl-3">
+        <div class="lifeos-card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="small text-muted fw-semibold">OVERDUE</div>
+                    <div class="fs-3 fw-bold mt-1 text-danger" id="workOverdueCount">{{ initial_stats.overdue }}</div>
+                    <div class="small text-muted">Needs attention</div>
+                </div>
+                <div class="metric-icon metric-icon-danger"><i class="bi bi-exclamation-triangle-fill"></i></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Calendar + Task List -->
+<div class="row g-4 mb-4">
+    <div class="col-xl-7">
+        <div class="lifeos-card p-3 p-md-4 h-100">
+            <div class="mb-3">
+                <h2 class="h6 fw-bold mb-0">Work Calendar</h2>
+                <small class="text-muted">Click any date to schedule a task, click an event to edit, or drag to reschedule.</small>
+            </div>
+            <div id="workCalendar"></div>
+        </div>
+    </div>
+
+    <div class="col-xl-5">
+        <div class="lifeos-card p-3 p-md-4 h-100 d-flex flex-column">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <h2 class="h6 fw-bold mb-0">Tasks (<span id="workListRangeLabel">{{ today }}</span>)</h2>
+            </div>
+
+            <div class="row g-2 mb-3">
+                <div class="col-12 col-sm-6">
+                    <input type="search" id="workSearch" class="form-control form-control-sm" placeholder="Search tasks, tags...">
+                </div>
+                <div class="col-4 col-sm-2">
+                    <select id="workStatusFilter" class="form-select form-select-sm">
+                        <option value="">All</option>
+                        <option value="pending">Pending</option>
+                        <option value="completed">Done</option>
+                        <option value="overdue">Overdue</option>
+                    </select>
+                </div>
+                <div class="col-4 col-sm-2">
+                    <select id="workPriorityFilter" class="form-select form-select-sm">
+                        <option value="">Prio</option>
+                        {% for val, label in priority_choices %}
+                        <option value="{{ val }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-4 col-sm-2">
+                    <select id="workCategoryFilter" class="form-select form-select-sm">
+                        <option value="">Cat</option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="workTaskList" class="d-flex flex-column gap-2 overflow-auto" style="max-height: 520px;"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Work Chart -->
+<div class="lifeos-card p-4">
+    <div class="mb-3">
+        <h2 class="h6 fw-bold mb-0">Work Productivity Trend</h2>
+        <small class="text-muted">Task completion rate, completed tasks, and overdue tasks across daily, weekly, and monthly views</small>
+    </div>
+    <div class="chart-box">
+        <canvas id="workTrendChart"></canvas>
+    </div>
+</div>
+
+<!-- Add / Edit Task Modal -->
+<div class="modal fade" id="taskModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form class="modal-content" id="taskForm">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold" id="taskModalTitle">New Task</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="taskId">
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Task Title *</label>
+                    <input type="text" id="taskTitle" class="form-control" placeholder="e.g. Ship sprint release notes" required>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-sm-6">
+                        <label class="form-label small fw-semibold">Category</label>
+                        <input type="text" id="taskCategory" class="form-control" value="General" placeholder="Engineering, Client, Personal...">
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label small fw-semibold">Priority</label>
+                        <select id="taskPriority" class="form-select">
+                            {% for val, label in priority_choices %}
+                            <option value="{{ val }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-sm-6">
+                        <label class="form-label small fw-semibold">Scheduled Date *</label>
+                        <input type="date" id="taskDate" class="form-control" required>
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label small fw-semibold">Scheduled Time</label>
+                        <input type="time" id="taskTime" class="form-control">
+                    </div>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-sm-6">
+                        <label class="form-label small fw-semibold">Deadline</label>
+                        <input type="datetime-local" id="taskDeadline" class="form-control">
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label small fw-semibold">Reminder</label>
+                        <input type="datetime-local" id="taskReminder" class="form-control">
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Description</label>
+                    <textarea id="taskDescription" class="form-control" rows="2" placeholder="Details, links, subtasks..."></textarea>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="taskCompleted">
+                    <label class="form-check-label small fw-semibold" for="taskCompleted">Mark as completed</label>
+                </div>
+            </div>
+            <div class="modal-footer justify-content-between">
+                <button type="button" class="btn btn-outline-danger d-none" id="deleteTaskBtn">Delete</button>
+                <div class="ms-auto d-flex gap-2">
+                    <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save Task</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(() => {
+    let currentPeriod = 'daily';
+    let workCalendar = null;
+    let workChart = null;
+    let cachedTasks = [];
+
+    const taskModal = new bootstrap.Modal(document.getElementById('taskModal'));
+
+    const dateInput = document.getElementById('workDate');
+    const searchInput = document.getElementById('workSearch');
+    const statusFilter = document.getElementById('workStatusFilter');
+    const priorityFilter = document.getElementById('workPriorityFilter');
+    const categoryFilter = document.getElementById('workCategoryFilter');
+
+    function filterParams() {
+        const params = new URLSearchParams();
+        if (statusFilter.value) params.set('status', statusFilter.value);
+        if (priorityFilter.value) params.set('priority', priorityFilter.value);
+        if (categoryFilter.value) params.set('category', categoryFilter.value);
+        if (searchInput.value.trim()) params.set('q', searchInput.value.trim());
+        return params;
+    }
+
+    function openTaskModal(task = null, defaultDate = null, defaultTime = '') {
+        document.getElementById('taskId').value = task ? task.id : '';
+        document.getElementById('taskModalTitle').textContent = task ? 'Edit Task' : 'New Task';
+        document.getElementById('taskTitle').value = task ? task.title : '';
+        document.getElementById('taskCategory').value = task ? (task.category || 'General') : 'General';
+        document.getElementById('taskPriority').value = task ? task.priority : 'medium';
+        document.getElementById('taskDate').value = task ? task.scheduled_date : (defaultDate || dateInput.value || '{{ today }}');
+        document.getElementById('taskTime').value = task ? (task.scheduled_time || '') : defaultTime;
+        document.getElementById('taskDeadline').value = task ? (task.deadline || '') : '';
+        document.getElementById('taskReminder').value = task ? (task.reminder_at || '') : '';
+        document.getElementById('taskDescription').value = task ? (task.description || '') : '';
+        document.getElementById('taskCompleted').checked = task ? task.is_completed : false;
+        document.getElementById('deleteTaskBtn').classList.toggle('d-none', !task);
+        taskModal.show();
+    }
+
+    function renderStats(data) {
+        const st = data.stats;
+        const rangeLabel = data.period === 'all' ? 'All Tasks' : LifeOS.formatDateRangeLabel(data.period, data.start_date, data.end_date);
+        document.getElementById('workCompletionPct').textContent = `${st.percentage}%`;
+        document.getElementById('workCompletionCounts').textContent = `${st.completed} / ${st.total} tasks`;
+        document.getElementById('workCompletionBar').style.width = `${st.percentage}%`;
+        document.getElementById('workPendingCount').textContent = st.pending;
+        document.getElementById('workCompletedCount').textContent = st.completed;
+        document.getElementById('workOverdueCount').textContent = st.overdue;
+        document.getElementById('workRangeLabel').textContent = rangeLabel;
+        document.getElementById('workListRangeLabel').textContent = rangeLabel;
+
+        const remBanner = document.getElementById('workReminderAlert');
+        if (data.due_reminders && data.due_reminders.length > 0) {
+            remBanner.classList.remove('d-none');
+            document.getElementById('workReminderText').textContent = data.due_reminders.map(r => `${r.title} (${r.reminder_display})`).join(' • ');
+        } else {
+            remBanner.classList.add('d-none');
+        }
+
+        const prevCat = categoryFilter.value;
+        categoryFilter.innerHTML = '<option value="">Cat</option>' +
+            (data.categories || []).map(c => `<option value="${LifeOS.escapeHtml(c)}">${LifeOS.escapeHtml(c)}</option>`).join('');
+        categoryFilter.value = prevCat;
+    }
+
+    function renderTasks(tasks) {
+        cachedTasks = tasks;
+        const list = document.getElementById('workTaskList');
+        if (!tasks.length) {
+            list.innerHTML = `<div class="text-center py-5 text-muted small">No tasks matching your filters.</div>`;
+            return;
+        }
+        const prioBadge = {
+            low: 'bg-secondary-subtle text-secondary',
+            medium: 'bg-primary-subtle text-primary',
+            high: 'bg-warning-subtle text-warning-emphasis',
+            urgent: 'bg-danger-subtle text-danger',
+        };
+        list.innerHTML = tasks.map(t => `
+            <div class="tracker-item ${t.is_completed ? 'completed' : ''} ${t.status === 'overdue' ? 'overdue' : ''}">
+                <div class="d-flex align-items-start gap-2 flex-grow-1">
+                    <button type="button" class="check-toggle-btn ${t.is_completed ? 'checked' : ''}" data-action="toggle" data-id="${t.id}">
+                        <i class="bi bi-check-lg small"></i>
+                    </button>
+                    <div>
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <span class="badge ${prioBadge[t.priority] || 'bg-secondary-subtle'}">${LifeOS.escapeHtml(t.priority_label)}</span>
+                            <span class="fw-semibold tracker-item-title">${LifeOS.escapeHtml(t.title)}</span>
+                            ${t.status === 'overdue' ? '<span class="badge bg-danger text-white">Overdue</span>' : ''}
+                            ${t.is_reminder_due ? '<span class="badge bg-warning text-dark"><i class="bi bi-bell-fill"></i> Due</span>' : ''}
+                        </div>
+                        <div class="small text-muted mt-1">
+                            ${LifeOS.escapeHtml(t.category)} • ${LifeOS.escapeHtml(t.scheduled_date)}
+                            ${t.deadline_display ? '• Due: ' + LifeOS.escapeHtml(t.deadline_display) : ''}
+                            ${t.reminder_display ? '• <i class="bi bi-alarm"></i> ' + LifeOS.escapeHtml(t.reminder_display) : ''}
+                        </div>
+                    </div>
+                </div>
+                <div class="d-flex gap-1">
+                    <button type="button" class="btn btn-sm btn-light border" data-action="edit" data-id="${t.id}"><i class="bi bi-pencil"></i></button>
+                    <button type="button" class="btn btn-sm btn-light border text-danger" data-action="delete" data-id="${t.id}"><i class="bi bi-trash"></i></button>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    function renderChart(series) {
+        const ctx = document.getElementById('workTrendChart');
+        if (workChart) workChart.destroy();
+        workChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: series.map(s => s.label),
+                datasets: [
+                    {
+                        label: 'Completion %',
+                        data: series.map(s => s.work_pct),
+                        type: 'line',
+                        borderColor: '#4f46e5',
+                        yAxisID: 'yPct',
+                        tension: 0.35,
+                        borderWidth: 3,
+                    },
+                    {
+                        label: 'Completed Tasks',
+                        data: series.map(s => s.work_completed),
+                        backgroundColor: 'rgba(16, 185, 129, 0.7)',
+                        borderRadius: 6,
+                        yAxisID: 'yCount',
+                    },
+                    {
+                        label: 'Overdue Tasks',
+                        data: series.map(s => s.work_overdue),
+                        backgroundColor: 'rgba(239, 68, 68, 0.7)',
+                        borderRadius: 6,
+                        yAxisID: 'yCount',
+                    },
+                ],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    yPct: { type: 'linear', position: 'left', min: 0, max: 100, ticks: { callback: v => v + '%' } },
+                    yCount: { type: 'linear', position: 'right', beginAtZero: true, ticks: { precision: 0 }, grid: { drawOnChartArea: false } },
+                },
+                plugins: { legend: { position: 'bottom' } }
+            }
+        });
+    }
+
+    async function refreshWorkData(refetchCalendar = true) {
+        const params = filterParams();
+        params.set('period', currentPeriod);
+        params.set('date', dateInput.value || '{{ today }}');
+        params.set('granularity', currentPeriod === 'all' ? 'weekly' : currentPeriod);
+        try {
+            const data = await LifeOS.apiFetch(`{% url 'work:summary_api' %}?${params.toString()}`);
+            renderStats(data);
+            renderTasks(data.tasks);
+            renderChart(data.series);
+            if (refetchCalendar && workCalendar) workCalendar.refetchEvents();
+        } catch (err) {
+            LifeOS.showToast(err.message, 'danger');
+        }
+    }
+
+    workCalendar = LifeOS.createCalendar(document.getElementById('workCalendar'), {
+        events: (info, successCb, failureCb) => {
+            const params = filterParams();
+            params.set('start', info.startStr.slice(0, 10));
+            params.set('end', info.endStr.slice(0, 10));
+            LifeOS.apiFetch(`{% url 'work:events_api' %}?${params.toString()}`)
+                .then(successCb)
+                .catch(failureCb);
+        },
+        dateClick: (info) => {
+            const dStr = info.dateStr.slice(0, 10);
+            const tStr = info.dateStr.length > 10 ? info.dateStr.slice(11, 16) : '';
+            dateInput.value = dStr;
+            refreshWorkData(false);
+            openTaskModal(null, dStr, tStr);
+        },
+        eventClick: (info) => {
+            const p = info.event.extendedProps;
+            openTaskModal({
+                id: info.event.id,
+                title: info.event.title,
+                description: p.description,
+                category: p.category,
+                priority: p.priority,
+                scheduled_date: p.scheduled_date,
+                scheduled_time: p.scheduled_time,
+                deadline: p.deadline,
+                reminder_at: p.reminder_at,
+                is_completed: p.is_completed,
+            });
+        },
+        eventDrop: async (info) => {
+            const newDate = info.event.startStr.slice(0, 10);
+            const newTime = info.event.startStr.length > 10 ? info.event.startStr.slice(11, 16) : '';
+            try {
+                await LifeOS.apiFetch(`/work/api/tasks/${info.event.id}/update/`, {
+                    method: 'POST',
+                    body: { scheduled_date: newDate, scheduled_time: newTime },
+                });
+                LifeOS.showToast('Task rescheduled.');
+                refreshWorkData(false);
+            } catch (err) {
+                info.revert();
+                LifeOS.showToast(err.message, 'danger');
+            }
+        }
+    });
+
+    document.getElementById('openAddTaskBtn').addEventListener('click', () => openTaskModal());
+
+    document.getElementById('taskForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = document.getElementById('taskId').value;
+        const payload = {
+            title: document.getElementById('taskTitle').value,
+            category: document.getElementById('taskCategory').value,
+            priority: document.getElementById('taskPriority').value,
+            scheduled_date: document.getElementById('taskDate').value,
+            scheduled_time: document.getElementById('taskTime').value,
+            deadline: document.getElementById('taskDeadline').value,
+            reminder_at: document.getElementById('taskReminder').value,
+            description: document.getElementById('taskDescription').value,
+            is_completed: document.getElementById('taskCompleted').checked,
+        };
+        const url = id ? `/work/api/tasks/${id}/update/` : `{% url 'work:create_api' %}`;
+        try {
+            await LifeOS.apiFetch(url, { method: 'POST', body: payload });
+            taskModal.hide();
+            LifeOS.showToast(id ? 'Task updated.' : 'Task created.');
+            await refreshWorkData();
+        } catch (err) {
+            LifeOS.showToast(err.message, 'danger');
+        }
+    });
+
+    document.getElementById('deleteTaskBtn').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const id = document.getElementById('taskId').value;
+        if (!id || btn.disabled) return;
+        btn.disabled = true;
+        try {
+            await LifeOS.apiFetch(`/work/api/tasks/${id}/delete/`, { method: 'POST', body: {} });
+            workCalendar?.getEventById(String(id))?.remove();
+            taskModal.hide();
+            LifeOS.showToast('Task deleted.');
+            await refreshWorkData();
+        } catch (err) {
+            if (err.status === 404) {
+                workCalendar?.getEventById(String(id))?.remove();
+                taskModal.hide();
+                await refreshWorkData();
+            } else {
+                LifeOS.showToast(err.message, 'danger');
+            }
+        } finally {
+            btn.disabled = false;
+        }
+    });
+
+    document.getElementById('workTaskList').addEventListener('click', async (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn || btn.disabled) return;
+        const id = btn.dataset.id;
+        const action = btn.dataset.action;
+        if (action === 'edit') {
+            const t = cachedTasks.find(x => String(x.id) === String(id));
+            if (t) openTaskModal(t);
+        } else if (action === 'toggle') {
+            btn.disabled = true;
+            try {
+                await LifeOS.apiFetch(`/work/api/tasks/${id}/toggle/`, { method: 'POST', body: {} });
+                await refreshWorkData();
+            } catch (err) {
+                LifeOS.showToast(err.message, 'danger');
+            } finally {
+                btn.disabled = false;
+            }
+        } else if (action === 'delete') {
+            btn.disabled = true;
+            try {
+                await LifeOS.apiFetch(`/work/api/tasks/${id}/delete/`, { method: 'POST', body: {} });
+                workCalendar?.getEventById(String(id))?.remove();
+                LifeOS.showToast('Task deleted.');
+                await refreshWorkData();
+            } catch (err) {
+                if (err.status === 404) {
+                    workCalendar?.getEventById(String(id))?.remove();
+                    await refreshWorkData();
+                } else {
+                    LifeOS.showToast(err.message, 'danger');
+                    btn.disabled = false;
+                }
+            }
+        }
+    });
+
+    document.querySelectorAll('.work-period-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            currentPeriod = btn.dataset.period;
+            document.querySelectorAll('.work-period-btn').forEach(b => {
+                b.className = b === btn ? 'btn btn-sm btn-primary work-period-btn' : 'btn btn-sm btn-outline-secondary work-period-btn';
+            });
+            refreshWorkData(false);
+        });
+    });
+
+    [dateInput, statusFilter, priorityFilter, categoryFilter].forEach(el => el.addEventListener('change', () => refreshWorkData()));
+    searchInput.addEventListener('input', () => refreshWorkData());
+
+    refreshWorkData(false);
+})();
+</script>
+{% endblock %}

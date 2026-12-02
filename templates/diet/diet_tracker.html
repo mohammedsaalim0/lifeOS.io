@@ -1,0 +1,582 @@
+{% extends 'base.html' %}
+{% block title %}Diet Tracker{% endblock %}
+{% block page_heading %}Diet Tracker{% endblock %}
+{% block page_subheading %}Schedule breakfast, lunch, dinner & snacks and track nutrition goals.{% endblock %}
+
+{% block topbar_actions %}
+<div class="d-flex align-items-center gap-2 flex-wrap">
+    <input type="date" id="dietDate" class="form-control form-control-sm" value="{{ today }}" style="width: 150px;">
+    <div class="btn-group period-pills" role="group">
+        <button type="button" class="btn btn-sm btn-primary diet-period-btn" data-period="daily">Daily</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary diet-period-btn" data-period="weekly">Weekly</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary diet-period-btn" data-period="monthly">Monthly</button>
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#dietGoalsModal">
+        <i class="bi bi-bullseye me-1"></i> Goals
+    </button>
+    <button type="button" class="btn btn-sm btn-success" id="openAddMealBtn">
+        <i class="bi bi-plus-lg me-1"></i> Schedule Meal
+    </button>
+</div>
+{% endblock %}
+
+{% block content %}
+<!-- Diet KPIs -->
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-3">
+        <div class="lifeos-card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="small text-muted fw-semibold">MEAL COMPLETION</div>
+                    <div class="fs-3 fw-bold mt-1" id="dietCompletionPct">{{ initial_stats.percentage }}%</div>
+                    <div class="small text-muted" id="dietCompletionCounts">{{ initial_stats.completed }} / {{ initial_stats.total }} meals</div>
+                </div>
+                <div class="metric-icon metric-icon-diet"><i class="bi bi-check2-circle"></i></div>
+            </div>
+            <div class="progress mt-3">
+                <div class="progress-bar bg-success" id="dietCompletionBar" style="width: {{ initial_stats.percentage }}%"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-3">
+        <div class="lifeos-card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="small text-muted fw-semibold">CALORIES CONSUMED</div>
+                    <div class="fs-3 fw-bold mt-1" id="dietCalConsumed">{{ initial_stats.calories_completed }}</div>
+                    <div class="small text-muted">Goal: <span id="dietCalGoalLabel">{{ profile.daily_calorie_goal }}</span> kcal/day</div>
+                </div>
+                <div class="metric-icon metric-icon-work"><i class="bi bi-fire"></i></div>
+            </div>
+            <div class="progress mt-3">
+                <div class="progress-bar bg-warning" id="dietCalBar" style="width: 0%"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-3">
+        <div class="lifeos-card p-3 h-100">
+            <div class="small text-muted fw-semibold mb-2">MACROS LOGGED</div>
+            <div class="d-flex justify-content-between small mb-1">
+                <span>Protein</span>
+                <strong id="dietProteinText">0 / {{ profile.daily_protein_goal }}g</strong>
+            </div>
+            <div class="d-flex justify-content-between small mb-1">
+                <span>Carbs</span>
+                <strong id="dietCarbsText">0 / {{ profile.daily_carbs_goal }}g</strong>
+            </div>
+            <div class="d-flex justify-content-between small">
+                <span>Fat</span>
+                <strong id="dietFatText">0 / {{ profile.daily_fat_goal }}g</strong>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-3">
+        <div class="lifeos-card p-3 h-100">
+            <div class="small text-muted fw-semibold">PLANNED IN PERIOD</div>
+            <div class="fs-3 fw-bold mt-1" id="dietPlannedCalories">0 kcal</div>
+            <div class="small text-muted" id="dietRangeText">{{ today }}</div>
+        </div>
+    </div>
+</div>
+
+<!-- Calendar + List Split -->
+<div class="row g-4 mb-4">
+    <div class="col-xl-7">
+        <div class="lifeos-card p-3 p-md-4 h-100">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <div>
+                    <h2 class="h6 fw-bold mb-0">Meal Calendar</h2>
+                    <small class="text-muted">Click any date to schedule a meal, click an event to edit, or drag to reschedule.</small>
+                </div>
+            </div>
+            <div id="dietCalendar"></div>
+        </div>
+    </div>
+
+    <div class="col-xl-5">
+        <div class="lifeos-card p-3 p-md-4 h-100 d-flex flex-column">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+                <h2 class="h6 fw-bold mb-0">Meals (<span id="dietListRangeLabel">{{ today }}</span>)</h2>
+            </div>
+
+            <div class="row g-2 mb-3">
+                <div class="col-sm-5">
+                    <input type="search" id="dietSearch" class="form-control form-control-sm" placeholder="Search meals...">
+                </div>
+                <div class="col-sm-4">
+                    <select id="dietTypeFilter" class="form-select form-select-sm">
+                        <option value="">All types</option>
+                        {% for val, label in meal_choices %}
+                        <option value="{{ val }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-sm-3">
+                    <select id="dietStatusFilter" class="form-select form-select-sm">
+                        <option value="">All</option>
+                        <option value="pending">Pending</option>
+                        <option value="completed">Done</option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="dietMealList" class="d-flex flex-column gap-2 overflow-auto" style="max-height: 520px;"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Diet Chart -->
+<div class="lifeos-card p-4">
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+        <div>
+            <h2 class="h6 fw-bold mb-0">Diet Progress & Calories</h2>
+            <small class="text-muted">Completion % and calories consumed across daily, weekly, and monthly views</small>
+        </div>
+    </div>
+    <div class="chart-box">
+        <canvas id="dietTrendChart"></canvas>
+    </div>
+</div>
+
+<!-- Add/Edit Meal Modal -->
+<div class="modal fade" id="mealModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form class="modal-content" id="mealForm">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold" id="mealModalTitle">Schedule Meal</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="mealId">
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Meal Title *</label>
+                    <input type="text" id="mealTitle" class="form-control" placeholder="e.g. Oatmeal & Blueberries" required>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-sm-4">
+                        <label class="form-label small fw-semibold">Meal Type</label>
+                        <select id="mealType" class="form-select">
+                            {% for val, label in meal_choices %}
+                            <option value="{{ val }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-sm-4">
+                        <label class="form-label small fw-semibold">Date *</label>
+                        <input type="date" id="mealDate" class="form-control" required>
+                    </div>
+                    <div class="col-sm-4">
+                        <label class="form-label small fw-semibold">Time</label>
+                        <input type="time" id="mealTime" class="form-control">
+                    </div>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-6 col-sm-3">
+                        <label class="form-label small fw-semibold">Calories</label>
+                        <input type="number" id="mealCalories" class="form-control" min="0" value="400">
+                    </div>
+                    <div class="col-6 col-sm-3">
+                        <label class="form-label small fw-semibold">Protein (g)</label>
+                        <input type="number" id="mealProtein" class="form-control" min="0" value="25">
+                    </div>
+                    <div class="col-6 col-sm-3">
+                        <label class="form-label small fw-semibold">Carbs (g)</label>
+                        <input type="number" id="mealCarbs" class="form-control" min="0" value="40">
+                    </div>
+                    <div class="col-6 col-sm-3">
+                        <label class="form-label small fw-semibold">Fat (g)</label>
+                        <input type="number" id="mealFat" class="form-control" min="0" value="12">
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Notes</label>
+                    <textarea id="mealNotes" class="form-control" rows="2" placeholder="Ingredients, portion size..."></textarea>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="mealCompleted">
+                    <label class="form-check-label small fw-semibold" for="mealCompleted">Mark as completed</label>
+                </div>
+            </div>
+            <div class="modal-footer justify-content-between">
+                <button type="button" class="btn btn-outline-danger d-none" id="deleteMealBtn">Delete</button>
+                <div class="ms-auto d-flex gap-2">
+                    <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-success">Save Meal</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Nutrition Goals Modal -->
+<div class="modal fade" id="dietGoalsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-sm">
+        <form class="modal-content" id="dietGoalsForm">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">Daily Nutrition Goals</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Calories (kcal)</label>
+                    <input type="number" id="goalCalories" class="form-control" min="1" value="{{ profile.daily_calorie_goal }}">
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Protein (g)</label>
+                    <input type="number" id="goalProtein" class="form-control" min="1" value="{{ profile.daily_protein_goal }}">
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Carbs (g)</label>
+                    <input type="number" id="goalCarbs" class="form-control" min="1" value="{{ profile.daily_carbs_goal }}">
+                </div>
+                <div>
+                    <label class="form-label small fw-semibold">Fat (g)</label>
+                    <input type="number" id="goalFat" class="form-control" min="1" value="{{ profile.daily_fat_goal }}">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="submit" class="btn btn-success w-100">Update Goals</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(() => {
+    let currentPeriod = 'daily';
+    let dietCalendar = null;
+    let dietChart = null;
+    let cachedEntries = [];
+
+    const mealModal = new bootstrap.Modal(document.getElementById('mealModal'));
+    const goalsModal = new bootstrap.Modal(document.getElementById('dietGoalsModal'));
+
+    const dateInput = document.getElementById('dietDate');
+    const searchInput = document.getElementById('dietSearch');
+    const typeFilter = document.getElementById('dietTypeFilter');
+    const statusFilter = document.getElementById('dietStatusFilter');
+
+    function filterParams() {
+        const params = new URLSearchParams();
+        if (typeFilter.value) params.set('meal_type', typeFilter.value);
+        if (statusFilter.value) params.set('status', statusFilter.value);
+        if (searchInput.value.trim()) params.set('q', searchInput.value.trim());
+        return params;
+    }
+
+    function openMealModal(entry = null, defaultDate = null, defaultTime = '') {
+        document.getElementById('mealId').value = entry ? entry.id : '';
+        document.getElementById('mealModalTitle').textContent = entry ? 'Edit Meal' : 'Schedule Meal';
+        document.getElementById('mealTitle').value = entry ? entry.title : '';
+        document.getElementById('mealType').value = entry ? entry.meal_type : 'breakfast';
+        document.getElementById('mealDate').value = entry ? entry.scheduled_date : (defaultDate || dateInput.value || '{{ today }}');
+        document.getElementById('mealTime').value = entry ? (entry.scheduled_time || '') : defaultTime;
+        document.getElementById('mealCalories').value = entry ? entry.calories : 400;
+        document.getElementById('mealProtein').value = entry ? entry.protein_grams : 25;
+        document.getElementById('mealCarbs').value = entry ? entry.carbs_grams : 40;
+        document.getElementById('mealFat').value = entry ? entry.fat_grams : 12;
+        document.getElementById('mealNotes').value = entry ? (entry.notes || '') : '';
+        document.getElementById('mealCompleted').checked = entry ? entry.is_completed : false;
+        document.getElementById('deleteMealBtn').classList.toggle('d-none', !entry);
+        mealModal.show();
+    }
+
+    function renderStats(data) {
+        const st = data.stats;
+        const rangeLabel = LifeOS.formatDateRangeLabel(data.period, data.start_date, data.end_date);
+        document.getElementById('dietCompletionPct').textContent = `${st.percentage}%`;
+        document.getElementById('dietCompletionCounts').textContent = `${st.completed} / ${st.total} meals`;
+        document.getElementById('dietCompletionBar').style.width = `${st.percentage}%`;
+
+        document.getElementById('dietCalConsumed').textContent = `${st.calories_completed} kcal`;
+        document.getElementById('dietCalGoalLabel').textContent = st.calorie_goal;
+        const dayMult = data.period === 'weekly' ? 7 : (data.period === 'monthly' ? 30 : 1);
+        const calPct = Math.min(100, Math.round((st.calories_completed / Math.max(1, st.calorie_goal * dayMult)) * 100));
+        document.getElementById('dietCalBar').style.width = `${calPct}%`;
+
+        document.getElementById('dietProteinText').textContent = `${st.protein_completed} / ${st.protein_goal * dayMult}g`;
+        document.getElementById('dietCarbsText').textContent = `${st.carbs_completed} / ${st.carbs_goal * dayMult}g`;
+        document.getElementById('dietFatText').textContent = `${st.fat_completed} / ${st.fat_goal * dayMult}g`;
+
+        document.getElementById('dietPlannedCalories').textContent = `${st.calories_total} kcal`;
+        document.getElementById('dietRangeText').textContent = rangeLabel;
+        document.getElementById('dietListRangeLabel').textContent = rangeLabel;
+    }
+
+    function renderMealList(entries) {
+        cachedEntries = entries;
+        const container = document.getElementById('dietMealList');
+        if (!entries.length) {
+            container.innerHTML = `<div class="text-center py-5 text-muted small">No meals found for this period. Click a date on the calendar or "Schedule Meal" to add one.</div>`;
+            return;
+        }
+        const badgeMap = {
+            breakfast: 'bg-warning-subtle text-warning-emphasis',
+            lunch: 'bg-success-subtle text-success',
+            dinner: 'bg-primary-subtle text-primary',
+            snack: 'bg-danger-subtle text-danger',
+        };
+        container.innerHTML = entries.map(m => `
+            <div class="tracker-item ${m.is_completed ? 'completed' : ''}">
+                <div class="d-flex align-items-start gap-2 flex-grow-1">
+                    <button type="button" class="check-toggle-btn ${m.is_completed ? 'checked' : ''}" data-action="toggle" data-id="${m.id}">
+                        <i class="bi bi-check-lg small"></i>
+                    </button>
+                    <div>
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <span class="badge ${badgeMap[m.meal_type] || 'bg-secondary-subtle'}">${LifeOS.escapeHtml(m.meal_type_label)}</span>
+                            <span class="fw-semibold tracker-item-title">${LifeOS.escapeHtml(m.title)}</span>
+                        </div>
+                        <div class="small text-muted mt-1">
+                            ${LifeOS.escapeHtml(m.scheduled_date)} ${m.scheduled_time ? '• ' + LifeOS.escapeHtml(m.scheduled_time) : ''}
+                            • ${m.calories} kcal (P:${m.protein_grams}g C:${m.carbs_grams}g F:${m.fat_grams}g)
+                        </div>
+                    </div>
+                </div>
+                <div class="d-flex gap-1">
+                    <button type="button" class="btn btn-sm btn-light border" data-action="edit" data-id="${m.id}" title="Edit">
+                        <i class="bi bi-pencil"></i>
+                    </button>
+                    <button type="button" class="btn btn-sm btn-light border text-danger" data-action="delete" data-id="${m.id}" title="Delete">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    function renderChart(series) {
+        const ctx = document.getElementById('dietTrendChart');
+        if (dietChart) dietChart.destroy();
+        dietChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: series.map(s => s.label),
+                datasets: [
+                    {
+                        label: 'Meal Completion %',
+                        data: series.map(s => s.diet_pct),
+                        type: 'line',
+                        borderColor: '#10b981',
+                        backgroundColor: 'rgba(16, 185, 129, 0.12)',
+                        yAxisID: 'yPct',
+                        tension: 0.35,
+                        borderWidth: 3,
+                    },
+                    {
+                        label: 'Calories Consumed',
+                        data: series.map(s => s.calories_completed),
+                        backgroundColor: 'rgba(245, 158, 11, 0.65)',
+                        borderRadius: 6,
+                        yAxisID: 'yCal',
+                    },
+                ],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    yPct: { type: 'linear', position: 'left', min: 0, max: 100, ticks: { callback: v => v + '%' } },
+                    yCal: { type: 'linear', position: 'right', beginAtZero: true, grid: { drawOnChartArea: false } },
+                },
+                plugins: { legend: { position: 'bottom' } }
+            }
+        });
+    }
+
+    async function refreshDietData(refetchCalendar = true) {
+        const params = filterParams();
+        params.set('period', currentPeriod);
+        params.set('date', dateInput.value || '{{ today }}');
+        params.set('granularity', currentPeriod);
+        try {
+            const data = await LifeOS.apiFetch(`{% url 'diet:summary_api' %}?${params.toString()}`);
+            renderStats(data);
+            renderMealList(data.entries);
+            renderChart(data.series);
+            if (refetchCalendar && dietCalendar) dietCalendar.refetchEvents();
+        } catch (err) {
+            LifeOS.showToast(err.message, 'danger');
+        }
+    }
+
+    dietCalendar = LifeOS.createCalendar(document.getElementById('dietCalendar'), {
+        events: (info, successCb, failureCb) => {
+            const params = filterParams();
+            params.set('start', info.startStr.slice(0, 10));
+            params.set('end', info.endStr.slice(0, 10));
+            LifeOS.apiFetch(`{% url 'diet:events_api' %}?${params.toString()}`)
+                .then(successCb)
+                .catch(failureCb);
+        },
+        dateClick: (info) => {
+            const dStr = info.dateStr.slice(0, 10);
+            const tStr = info.dateStr.length > 10 ? info.dateStr.slice(11, 16) : '';
+            dateInput.value = dStr;
+            refreshDietData(false);
+            openMealModal(null, dStr, tStr);
+        },
+        eventClick: (info) => {
+            const p = info.event.extendedProps;
+            openMealModal({
+                id: info.event.id,
+                title: info.event.title,
+                meal_type: p.meal_type,
+                scheduled_date: p.scheduled_date,
+                scheduled_time: p.scheduled_time,
+                calories: p.calories,
+                protein_grams: p.protein_grams,
+                carbs_grams: p.carbs_grams,
+                fat_grams: p.fat_grams,
+                notes: p.notes,
+                is_completed: p.is_completed,
+            });
+        },
+        eventDrop: async (info) => {
+            const newDate = info.event.startStr.slice(0, 10);
+            const newTime = info.event.startStr.length > 10 ? info.event.startStr.slice(11, 16) : '';
+            try {
+                await LifeOS.apiFetch(`/diet/api/entries/${info.event.id}/update/`, {
+                    method: 'POST',
+                    body: { scheduled_date: newDate, scheduled_time: newTime },
+                });
+                LifeOS.showToast('Meal rescheduled.');
+                refreshDietData(false);
+            } catch (err) {
+                info.revert();
+                LifeOS.showToast(err.message, 'danger');
+            }
+        }
+    });
+
+    document.getElementById('openAddMealBtn').addEventListener('click', () => openMealModal());
+
+    document.getElementById('mealForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = document.getElementById('mealId').value;
+        const payload = {
+            title: document.getElementById('mealTitle').value,
+            meal_type: document.getElementById('mealType').value,
+            scheduled_date: document.getElementById('mealDate').value,
+            scheduled_time: document.getElementById('mealTime').value,
+            calories: document.getElementById('mealCalories').value,
+            protein_grams: document.getElementById('mealProtein').value,
+            carbs_grams: document.getElementById('mealCarbs').value,
+            fat_grams: document.getElementById('mealFat').value,
+            notes: document.getElementById('mealNotes').value,
+            is_completed: document.getElementById('mealCompleted').checked,
+        };
+        const url = id ? `/diet/api/entries/${id}/update/` : `{% url 'diet:create_api' %}`;
+        try {
+            await LifeOS.apiFetch(url, { method: 'POST', body: payload });
+            mealModal.hide();
+            LifeOS.showToast(id ? 'Meal updated.' : 'Meal scheduled.');
+            await refreshDietData();
+        } catch (err) {
+            LifeOS.showToast(err.message, 'danger');
+        }
+    });
+
+    document.getElementById('deleteMealBtn').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const id = document.getElementById('mealId').value;
+        if (!id || btn.disabled) return;
+        btn.disabled = true;
+        try {
+            await LifeOS.apiFetch(`/diet/api/entries/${id}/delete/`, { method: 'POST', body: {} });
+            dietCalendar?.getEventById(String(id))?.remove();
+            mealModal.hide();
+            LifeOS.showToast('Meal deleted.');
+            await refreshDietData();
+        } catch (err) {
+            if (err.status === 404) {
+                dietCalendar?.getEventById(String(id))?.remove();
+                mealModal.hide();
+                await refreshDietData();
+            } else {
+                LifeOS.showToast(err.message, 'danger');
+            }
+        } finally {
+            btn.disabled = false;
+        }
+    });
+
+    document.getElementById('dietMealList').addEventListener('click', async (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn || btn.disabled) return;
+        const id = btn.dataset.id;
+        const action = btn.dataset.action;
+        if (action === 'edit') {
+            const entry = cachedEntries.find(x => String(x.id) === String(id));
+            if (entry) openMealModal(entry);
+        } else if (action === 'toggle') {
+            btn.disabled = true;
+            try {
+                await LifeOS.apiFetch(`/diet/api/entries/${id}/toggle/`, { method: 'POST', body: {} });
+                await refreshDietData();
+            } catch (err) {
+                LifeOS.showToast(err.message, 'danger');
+            } finally {
+                btn.disabled = false;
+            }
+        } else if (action === 'delete') {
+            btn.disabled = true;
+            try {
+                await LifeOS.apiFetch(`/diet/api/entries/${id}/delete/`, { method: 'POST', body: {} });
+                dietCalendar?.getEventById(String(id))?.remove();
+                LifeOS.showToast('Meal deleted.');
+                await refreshDietData();
+            } catch (err) {
+                if (err.status === 404) {
+                    dietCalendar?.getEventById(String(id))?.remove();
+                    await refreshDietData();
+                } else {
+                    LifeOS.showToast(err.message, 'danger');
+                    btn.disabled = false;
+                }
+            }
+        }
+    });
+
+    document.getElementById('dietGoalsForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+            await LifeOS.apiFetch("{% url 'diet:goals_api' %}", {
+                method: 'POST',
+                body: {
+                    daily_calorie_goal: document.getElementById('goalCalories').value,
+                    daily_protein_goal: document.getElementById('goalProtein').value,
+                    daily_carbs_goal: document.getElementById('goalCarbs').value,
+                    daily_fat_goal: document.getElementById('goalFat').value,
+                }
+            });
+            goalsModal.hide();
+            LifeOS.showToast('Nutrition goals updated.');
+            await refreshDietData(false);
+        } catch (err) {
+            LifeOS.showToast(err.message, 'danger');
+        }
+    });
+
+    document.querySelectorAll('.diet-period-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            currentPeriod = btn.dataset.period;
+            document.querySelectorAll('.diet-period-btn').forEach(b => {
+                b.className = b === btn ? 'btn btn-sm btn-primary diet-period-btn' : 'btn btn-sm btn-outline-secondary diet-period-btn';
+            });
+            refreshDietData(false);
+        });
+    });
+
+    [dateInput, typeFilter, statusFilter].forEach(el => el.addEventListener('change', () => refreshDietData()));
+    searchInput.addEventListener('input', () => refreshDietData());
+
+    refreshDietData(false);
+})();
+</script>
+{% endblock %}

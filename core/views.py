@@ -5,6 +5,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
+from accounts.models import UserProfile
 from diet.models import MealEntry
 from diet.views import _serialize_meal
 from exercise.models import ExerciseSession
@@ -194,10 +195,13 @@ def _serialize_chat_message(msg: ChatMessage) -> dict:
 
 @login_required
 def chat_view(request):
-    models = fetch_available_ollama_models()
+    profile = UserProfile.for_user(request.user)
+    models = fetch_available_ollama_models(profile.ai_api_key if profile.ai_provider == UserProfile.AI_OLLAMA else '')
     return render(request, 'core/chat.html', {
         'models': models,
-        'default_model': models[0] if models else 'glm-5.3-flash',
+        'default_model': profile.ai_model or (models[0] if models else 'glm-5.3-flash'),
+        'profile': profile,
+        'provider_choices': UserProfile.AI_PROVIDER_CHOICES,
     })
 
 
@@ -268,4 +272,32 @@ def chat_send_api(request):
 def chat_clear_api(request):
     ChatMessage.objects.filter(user=request.user).delete()
     return JsonResponse({'cleared': True})
+
+
+@login_required
+@require_POST
+def chat_settings_api(request):
+    data, err = parse_json_body(request)
+    if err:
+        return err
+    provider = str(data.get('ai_provider', UserProfile.AI_OLLAMA)).strip()
+    valid_providers = {c[0] for c in UserProfile.AI_PROVIDER_CHOICES}
+    if provider not in valid_providers:
+        return JsonResponse({'error': 'Invalid AI provider.'}, status=400)
+    profile = UserProfile.for_user(request.user)
+    profile.ai_provider = provider
+    if 'ai_api_key' in data:
+        new_key = str(data.get('ai_api_key') or '').strip()
+        if new_key:
+            profile.ai_api_key = new_key
+        elif data.get('clear_key'):
+            profile.ai_api_key = ''
+    profile.ai_model = str(data.get('ai_model') or '').strip()
+    profile.save(update_fields=['ai_provider', 'ai_api_key', 'ai_model', 'updated_at'])
+    return JsonResponse({
+        'saved': True,
+        'ai_provider': profile.ai_provider,
+        'ai_model': profile.ai_model,
+        'has_custom_key': bool(profile.ai_api_key),
+    })
 

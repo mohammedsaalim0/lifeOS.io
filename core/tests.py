@@ -145,4 +145,31 @@ class CoreDashboardAndAuthTests(TestCase):
         self.assertEqual(clr.status_code, 200)
         self.assertEqual(ChatMessage.objects.filter(user=self.user).count(), 0)
 
+        # Test meal suggestions & task prioritization & AI settings endpoint
+        WorkTask.objects.create(user=self.user, title='Deploy API patch', priority='urgent', scheduled_date=today, is_completed=False)
+        with self.settings(OLLAMA_API_KEY=''):
+            prio_resp = self.client.post(
+                reverse('core:chat_send_api'),
+                data=json.dumps({'message': 'What should I do next?'}),
+                content_type='application/json',
+            )
+            self.assertEqual(prio_resp.status_code, 200)
+            self.assertIn('Deploy API patch', prio_resp.json()['assistant_message']['content'])
+
+            meal_resp = self.client.post(
+                reverse('core:chat_send_api'),
+                data=json.dumps({'message': 'What should I eat for dinner?'}),
+                content_type='application/json',
+            )
+            self.assertEqual(meal_resp.status_code, 200)
+            self.assertIn('kcal', meal_resp.json()['assistant_message']['content'])
+
+        settings_resp = self.client.post(
+            reverse('core:chat_settings_api'),
+            data=json.dumps({'ai_provider': 'gemini', 'ai_model': 'gemini-2.5-flash'}),
+            content_type='application/json',
+        )
+        self.assertEqual(settings_resp.status_code, 200)
+        self.assertEqual(settings_resp.json()['ai_provider'], 'gemini')
+
 

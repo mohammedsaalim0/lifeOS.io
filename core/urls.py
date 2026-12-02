@@ -14,4 +14,5 @@ urlpatterns = [
     path('api/chat/', views.chat_history_api, name='chat_history_api'),
     path('api/chat/send/', views.chat_send_api, name='chat_send_api'),
     path('api/chat/clear/', views.chat_clear_api, name='chat_clear_api'),
+    path('api/chat/settings/', views.chat_settings_api, name='chat_settings_api'),
 ]

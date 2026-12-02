@@ -30,9 +30,12 @@ def _ensure_vercel_migrations():
         try:
             with connection.cursor() as cursor:
                 cursor.execute(
-                    "SELECT 1 FROM django_migrations WHERE app = 'core' AND name = '0002_chatmessage' LIMIT 1"
+                    "SELECT COUNT(*) FROM django_migrations "
+                    "WHERE (app = 'core' AND name = '0002_chatmessage') "
+                    "OR (app = 'accounts' AND name = '0002_userprofile_ai_api_key_userprofile_ai_model_and_more')"
                 )
-                return cursor.fetchone() is not None
+                row = cursor.fetchone()
+                return row is not None and row[0] >= 2
         except DatabaseError:
             return False
 
